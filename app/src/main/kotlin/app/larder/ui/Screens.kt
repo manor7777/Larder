@@ -19,8 +19,13 @@ import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.flow.drop
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -107,10 +112,17 @@ fun HomeScreen(state: HomeState, on: HomeActions) {
             recent.isEmpty() -> Text("Nothing yet. New files show up here.", Modifier.padding(horizontal = Gutter, vertical = 24.dp), color = quiet)
             else -> {
                 val row = rememberLazyListState()
-                val first = recent.first().path
-                // A new arrival is put in view, unless you've scrolled away.
-                LaunchedEffect(first) { if (row.firstVisibleItemIndex <= 1) row.scrollToItem(0) }
-                LazyRow(state = row, contentPadding = PaddingValues(horizontal = Gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val first = recent.first().let { "${it.path} ${it.added}" } // the same name can be downloaded again
+                var shown by rememberSaveable { mutableStateOf(first) }
+                // New arrivals are put in view, unless you've scrolled along the row since opening Larder.
+                var follow by rememberSaveable { mutableStateOf(true) }
+                LaunchedEffect(row) { snapshotFlow { row.isScrollInProgress }.drop(1).collect { if (!it) follow = row.firstVisibleItemIndex <= 1 } }
+                LifecycleEventEffect(Lifecycle.Event.ON_STOP) { follow = true }
+                LaunchedEffect(first) {
+                    if (first != shown && follow) row.scrollToItem(0)
+                    shown = first
+                }
+                LazyRow(Modifier.testTag("recents"), row, contentPadding = PaddingValues(horizontal = Gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(recent, key = { it.path }) { RecentTile(it, isNew = it.added > state.seenUpTo, { on.open(it) }, { on.pick(it) }) }
                 }
             }

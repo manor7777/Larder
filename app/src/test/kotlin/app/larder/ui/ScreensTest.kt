@@ -10,14 +10,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.lifecycle.Lifecycle
 import app.larder.Clip
 import app.larder.DriveState
 import app.larder.Failure
@@ -79,6 +86,32 @@ class ScreensTest {
         rule.onNodeWithText("2 NEW FILES").assertExists()
         rule.onNodeWithText("Downloads").performClick()
         assertEquals(listOf<Place>(Place.InCategory(Category.Downloads)), went)
+    }
+
+    private val many = (1..20).map { file("old$it.txt", 1000L * it) }
+    private fun arrive(state: MutableState<HomeState>, vararg names: String) {
+        state.value = state.value.copy(recent = names.map { file(it, 0) } + state.value.recent!!); rule.waitForIdle()
+    }
+
+    @Test fun recentsShowTheNewestAfterSeveralArrive() {
+        val state = mutableStateOf(home.copy(recent = many))
+        draw("recents") { HomeScreen(state.value, HomeActions()) }
+        arrive(state, "app.apk", "shot3.png", "shot2.png", "shot1.png")
+        rule.onNodeWithText("app.apk").assertIsDisplayed()
+    }
+
+    @Test fun recentsStayPutWhileYouLookButNotOnceYouLeave() {
+        val state = mutableStateOf(home.copy(recent = many))
+        draw("recents") { HomeScreen(state.value, HomeActions()) }
+        rule.onNodeWithTag("recents").performTouchInput { swipeLeft() }; rule.waitForIdle()
+        rule.onNodeWithText("old1.txt").assertDoesNotExist()
+        arrive(state, "a.png")
+        rule.onNodeWithText("a.png").assertDoesNotExist() // still looking further along
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED).moveToState(Lifecycle.State.RESUMED); rule.waitForIdle()
+        rule.onNodeWithText("a.png").assertDoesNotExist() // nothing newer came while away
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED).moveToState(Lifecycle.State.RESUMED)
+        arrive(state, "app.apk")
+        rule.onNodeWithText("app.apk").assertIsDisplayed()
     }
 
     @Test fun homeLight() = draw("home-light", "light") { HomeScreen(home, HomeActions()) }
