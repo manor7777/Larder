@@ -1,50 +1,100 @@
 package app.larder
 
 import android.app.Application
-import android.content.Context
+import android.app.PendingIntent
+import android.content.Intent
 import android.database.ContentObserver
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.webkit.MimeTypeMap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import app.larder.data.Category
-import app.larder.data.Files
-import app.larder.data.Item
-import app.larder.data.Library
-import app.larder.data.Volume
+import app.larder.data.*
+import app.larder.platform.DriveAuth
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import java.io.File
+import java.util.Collections
+import java.util.concurrent.TimeUnit
 
-/** Where you are. Home is the empty stack. */
+/** Where you are. Home is the empty stack. [key] names the kind of list, for remembering its sorting and layout. */
 sealed interface Place {
     val title: String
-    data class InCategory(val category: Category) : Place { override val title get() = category.title }
-    data class InFolder(val path: String, override val title: String) : Place
-    data object Recent : Place { override val title = "Recent files" }
+    val key: String
+    data class InCategory(val category: Category) : Place { override val title get() = category.title; override val key get() = category.name }
+    data class InFolder(val path: String, override val title: String) : Place { override val key get() = "folder" }
+    data class InDrive(val id: String, override val title: String) : Place { override val key get() = "drive" }
+    data object Recent : Place { override val title = "Recent files"; override val key = "recent" }
+    data object Search : Place { override val title = "Search"; override val key = "search" }
+    data object InBin : Place { override val title = "Recycle bin"; override val key = "bin" }
+    data object Large : Place { override val title = "Large files"; override val key = "large" }
+    data object Duplicates : Place { override val title = "Duplicates"; override val key = "duplicates" }
+    data object Storage : Place { override val title = "Manage storage"; override val key = "storage" }
+    data object Settings : Place { override val title = "Settings"; override val key = "settings" }
+    data object Graph : Place { override val title = "Larder, inside"; override val key = "graph" }
+
+    /** Files can be put here. */
+    val takesFiles get() = this is InFolder || this is InDrive
 }
 
-/** [items] is null while loading. [closed] means Android won't let any app look inside. */
-data class Listing(val place: Place, val items: List<Item>? = null, val closed: Boolean = false)
+/** [items] is null while loading. [problem] says why there is nothing to show. */
+data class Listing(val place: Place, val items: List<Item>? = null, val problem: String? = null, val sort: Sort = Sort(SortBy.Date, true), val grid: Boolean = false)
 
-data class HomeState(val recent: List<Item>? = null, val seenUpTo: Long = Long.MAX_VALUE, val volumes: List<Volume> = emptyList()) {
+data class DriveState(val on: Boolean = false, val busy: Boolean = false, val space: DriveSpace? = null, val problem: String? = null)
+
+data class HomeState(
+    val recent: List<Item>? = null, val seenUpTo: Long = Long.MAX_VALUE, val volumes: List<Volume> = emptyList(),
+    val favourites: List<Item> = emptyList(), val binned: Int = 0, val drive: DriveState = DriveState(),
+) {
     val newCount get() = recent.orEmpty().count { it.added > seenUpTo }
+}
+
+data class Slice(val label: String, val bytes: Long, val place: Place?)
+data class StorageState(val total: Long = 0, val used: Long = 0, val slices: List<Slice>? = null)
+data class Clip(val items: List<Item>, val move: Boolean)
+data class SearchState(val text: String = "", val onDrive: Boolean = false)
+
+/** Things only the activity can do. */
+sealed interface Event {
+    data class Say(val text: String) : Event
+    data class Open(val item: Item) : Event
+    data class Web(val url: String) : Event
+    data class Share(val files: List<File>) : Event
+    data class AskGoogle(val ask: PendingIntent) : Event
 }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val library = Library(app)
-    private val prefs = app.getSharedPreferences("larder", Context.MODE_PRIVATE)
+    val prefs = Prefs(app)
+    val jobs = (app as LarderApp).jobs
+    private val bin = Bin(library::roots)
+    private val auth by lazy { DriveAuth(app) }
+    private val drive by lazy { DriveApi(OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS).build(), { auth.token(it) }) }
+    private val cache = File(app.cacheDir, "drive")
 
     val allowed = MutableStateFlow(false)
     val home = MutableStateFlow(HomeState())
     val stack = MutableStateFlow<List<Listing>>(emptyList())
+    val picked = MutableStateFlow<Set<String>>(emptySet())
+    val clip = MutableStateFlow<Clip?>(null)
+    val search = MutableStateFlow(SearchState())
+    val storage = MutableStateFlow(StorageState())
+    private val _events = Channel<Event>(Channel.BUFFERED)
+    val events = _events.receiveAsFlow()
     private var pending: Job? = null
+    private var searching: Job? = null
+    private var tidied = false
 
     private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) = refresh(wait = 400) // a batch of files arrives as many changes
@@ -53,49 +103,304 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     init {
         // "New" means since the last time Larder was opened. On first run nothing is.
         val now = System.currentTimeMillis() / 1000
-        home.value = HomeState(seenUpTo = prefs.getLong("lastOpened", now))
-        prefs.edit().putLong("lastOpened", now).apply()
+        home.value = HomeState(seenUpTo = prefs.lastOpened.takeIf { it > 0 } ?: now, drive = DriveState(on = prefs.driveOn))
+        prefs.lastOpened = now
         app.contentResolver.registerContentObserver(library.uri, true, observer)
+        if (prefs.driveOn) checkDrive()
     }
 
     override fun onCleared() = getApplication<Application>().contentResolver.unregisterContentObserver(observer)
+
+    private fun say(text: String) { _events.trySend(Event.Say(text)) }
 
     /** Called whenever the app comes to the front: access may have been given, or files changed. */
     fun resume() {
         allowed.value = Environment.isExternalStorageManager()
         refresh()
+        if (allowed.value && !tidied) {
+            tidied = true
+            viewModelScope.launch(Dispatchers.IO) {
+                bin.purgeOld()
+                cache.listFiles().orEmpty().filter { it.lastModified() < System.currentTimeMillis() - 86_400_000 }.forEach { it.deleteRecursively() }
+            }
+        }
     }
 
     private fun refresh(wait: Long = 0) {
         if (!allowed.value) return
         pending?.cancel()
         pending = viewModelScope.launch {
-            delay(wait)
-            val (recent, volumes) = withContext(Dispatchers.IO) { library.recent() to library.volumes() }
-            home.update { it.copy(recent = recent, volumes = volumes) }
-            stack.value.lastOrNull()?.let { load(it.place) }
+            // While a big job runs, keep redrawing rare rather than after every file.
+            delay(if (jobs.state.value?.finished == false) 2000 else wait)
+            withContext(Dispatchers.IO) {
+                val recent = library.recent(30, prefs.quiet.value)
+                val volumes = library.volumes()
+                val favourites = prefs.favourites.value.map(::File).filter { it.exists() }.map(Files::item)
+                val binned = bin.count()
+                home.update { it.copy(recent = recent, volumes = volumes, favourites = favourites, binned = binned) }
+            }
+            stack.value.lastOrNull()?.takeIf { it.place !is Place.InDrive && !(it.place == Place.Search && search.value.onDrive) }?.let { load(it.place) }
         }
     }
 
+    // Getting about
+
     fun open(place: Place) {
-        stack.update { it + Listing(place) }
+        picked.value = emptySet()
+        if (place == Place.Search) search.value = SearchState(onDrive = stack.value.lastOrNull()?.place is Place.InDrive)
+        stack.update { it + blank(place) }
         viewModelScope.launch { load(place) }
     }
 
     fun back() {
+        if (picked.value.isNotEmpty()) { picked.value = emptySet(); return }
         stack.update { it.dropLast(1) }
         stack.value.lastOrNull()?.let { viewModelScope.launch { load(it.place) } }
     }
 
+    fun openItem(item: Item) {
+        val d = item.drive
+        when {
+            item.binned != null -> toggle(item)
+            d != null && item.isDir -> open(Place.InDrive(d.id, item.name))
+            item.isDir -> open(Place.InFolder(item.path, item.name))
+            d == null -> _events.trySend(Event.Open(item))
+            d.mime.startsWith("application/vnd.google-apps") && d.link != null -> _events.trySend(Event.Web(d.link))
+            else -> fetch(listOf(item)) { _events.trySend(Event.Open(Files.item(it.single()))) }
+        }
+    }
+
+    /** Downloads Drive files to a private place, to open or share. */
+    private fun fetch(items: List<Item>, then: (List<File>) -> Unit) {
+        val got = Collections.synchronizedList(ArrayList<File>())
+        jobs.start("Downloading", "Downloaded", items, after = { failed -> if (failed.isEmpty() && got.size == items.size) then(got.toList()) }) { i, tick ->
+            val dir = File(cache, "${System.nanoTime()}").apply { mkdirs() }
+            got += drive.download(i, dir, tick)
+        }
+    }
+
+    private fun defaultSort(p: Place) = when (p) {
+        is Place.InFolder, is Place.InDrive -> Sort(SortBy.Name, false)
+        Place.Large -> Sort(SortBy.Size, true)
+        else -> Sort(SortBy.Date, true)
+    }
+
+    private fun blank(p: Place) = Listing(p, sort = prefs.sort(p.key, defaultSort(p)), grid = prefs.grid(p.key, p == Place.InCategory(Category.Images) || p == Place.InCategory(Category.Videos)))
+
     private suspend fun load(place: Place) {
-        val items = withContext(Dispatchers.IO) {
-            when (place) {
-                is Place.InCategory -> library.category(place.category)
-                is Place.InFolder -> Files.list(File(place.path))
-                Place.Recent -> library.recent(300)
+        val before = stack.value.lastOrNull { it.place == place }?.items
+        val fresh = withContext(Dispatchers.IO) {
+            try {
+                val items = when (place) {
+                    is Place.InCategory -> library.category(place.category)
+                    is Place.InFolder -> Files.list(File(place.path), prefs.showHidden.value)?.filter { it.name != Bin.FOLDER } ?: throw OpFailed("Android doesn't let any app look in this folder.")
+                    is Place.InDrive -> drive.list(place.id)
+                    Place.Recent -> library.recent(300, prefs.quiet.value)
+                    Place.Search -> search.value.let { s -> if (s.text.isBlank()) emptyList() else if (s.onDrive) drive.search(s.text.trim()) else library.search(s.text.trim()) }
+                    Place.InBin -> bin.list()
+                    Place.Large -> library.large()
+                    // Reading every file again after each change would take too long, so only drop what has gone.
+                    Place.Duplicates -> before?.filter { it.file.exists() }?.groupBy { it.set }?.values?.filter { it.size > 1 }?.flatten()
+                        ?: Dupes.find(library.all()) { coroutineContextCheck() }
+                    Place.Storage -> { loadStorage(); emptyList() }
+                    Place.Settings, Place.Graph -> emptyList()
+                }
+                val b = blank(place)
+                b.copy(items = if (place == Place.Duplicates) items else b.sort.apply(items))
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { blank(place).copy(items = emptyList(), problem = Ops.explain(e)) }
+        }
+        // Every copy of the place in the stack gets the fresh list. If it has been closed meanwhile, nothing happens.
+        stack.update { s -> s.map { if (it.place == place) fresh else it } }
+        if (stack.value.lastOrNull()?.place == place) fresh.items?.let { all -> val now = all.mapTo(HashSet()) { it.path }; picked.update { p -> p.filterTo(LinkedHashSet()) { it in now } } }
+    }
+
+    /** Stops a long search for duplicates once you leave it. */
+    private fun coroutineContextCheck() { if (stack.value.none { it.place == Place.Duplicates }) throw CancellationException() }
+
+    private fun loadStorage() {
+        val v = library.volumes().firstOrNull { it.internal } ?: return
+        val sums = library.all().filter { it.path.startsWith(v.path + "/") }.groupBy { it.kind }.mapValues { (_, l) -> l.sumOf { it.size } }
+        fun s(vararg k: Kind) = k.sumOf { sums[it] ?: 0 }
+        val inBin = bin.list().sumOf { Ops.sizeOf(it.file) }
+        val known = listOf(
+            Slice("Videos", s(Kind.Video), Place.InCategory(Category.Videos)), Slice("Images", s(Kind.Image), Place.InCategory(Category.Images)),
+            Slice("Audio", s(Kind.Audio), Place.InCategory(Category.Audio)), Slice("Documents", s(Kind.Document), Place.InCategory(Category.Documents)),
+            Slice("APKs", s(Kind.Apk), Place.InCategory(Category.Apks)), Slice("Other files", s(Kind.Archive, Kind.Other), null), Slice("Recycle bin", inBin, Place.InBin),
+        )
+        val rest = (v.used - known.sumOf { it.bytes }).coerceAtLeast(0)
+        storage.value = StorageState(v.total, v.used, (known + Slice("Apps and Android", rest, null)).filter { it.bytes > 0 }.sortedByDescending { it.bytes })
+    }
+
+    fun searchFor(s: SearchState) {
+        search.value = s
+        searching?.cancel()
+        searching = viewModelScope.launch { delay(if (s.onDrive) 450 else 180); load(Place.Search) }
+    }
+
+    fun setSort(s: Sort) { val p = stack.value.last().place; prefs.setSort(p.key, s); resort() }
+    fun setGrid(v: Boolean) { val p = stack.value.last().place; prefs.setGrid(p.key, v); resort() }
+    private fun resort() = stack.update { l -> l.map { val b = blank(it.place); it.copy(sort = b.sort, grid = b.grid, items = if (it.place == Place.Duplicates) it.items else it.items?.let(b.sort::apply)) } }
+    fun reload() { stack.value.lastOrNull()?.let { viewModelScope.launch { load(it.place) } }; refresh() }
+
+    // Choosing
+
+    fun toggle(item: Item) = picked.update { if (item.path in it) it - item.path else it + item.path }
+    fun pickAll() { val all = stack.value.last().items.orEmpty().map { it.path }.toSet(); picked.update { if (it.size == all.size) emptySet() else all } }
+    fun pickExtras() { picked.value = Dupes.extras(stack.value.last().items.orEmpty()).map { it.path }.toSet() }
+    fun pickFromRecent(item: Item) { open(Place.Recent); picked.value = setOf(item.path) }
+
+    /** What's chosen, and the choosing is over. */
+    private fun take(): List<Item> {
+        val p = picked.value
+        return stack.value.lastOrNull()?.items.orEmpty().filter { it.path in p }.also { picked.value = emptySet() }
+    }
+
+    // Doing things
+
+    private suspend fun settle() = withContext(Dispatchers.Main) {
+        stack.value.lastOrNull()?.let { load(it.place) }
+        refresh()
+        if (home.value.drive.on) checkDrive()
+    }
+
+    private fun moved(from: Item, to: String?) { if (from.drive == null) prefs.setFavourites(Prefs.moved(prefs.favourites.value, from.path, to)) }
+
+    fun delete(forever: Boolean) {
+        val items = take()
+        if (items.isEmpty()) return
+        when {
+            items[0].drive != null -> jobs.start("Deleting", "Moved to Drive's bin:", items, after = { settle() }) { i, _ -> drive.trash(i.drive!!.id) }
+            items[0].binned != null -> jobs.start("Deleting", "Deleted", items, after = { settle() }) { i, t -> bin.purge(i, t) }
+            forever -> jobs.start("Deleting", "Deleted", items, after = { settle() }) { i, t -> Ops.delete(i.file, t); moved(i, null) }
+            else -> {
+                val gone = Collections.synchronizedList(ArrayList<Item>())
+                val undo = { val back = synchronized(gone) { gone.toList().also { gone.clear() } }; if (back.isNotEmpty()) restoreAll(back) }
+                jobs.start("Moving to the bin", "Moved to the bin:", items, undo = undo, after = { settle() }) { i, _ -> gone += bin.put(i.file); moved(i, null) }
             }
         }
-        // It may have been closed while loading; every copy of the place in the stack gets the fresh list.
-        stack.update { s -> s.map { if (it.place == place) Listing(place, items.orEmpty(), closed = items == null) else it } }
+    }
+
+    private fun restoreAll(items: List<Item>) { jobs.start("Restoring", "Restored", items, after = { settle() }) { i, _ -> bin.restore(i) } }
+    fun restore() { take().takeIf { it.isNotEmpty() }?.let(::restoreAll) }
+    fun emptyBin() { val all = stack.value.last().items.orEmpty(); picked.value = emptySet(); if (all.isNotEmpty()) jobs.start("Deleting", "Deleted", all, after = { settle() }) { i, t -> bin.purge(i, t) } }
+
+    fun hold(move: Boolean) { clip.value = Clip(take(), move).takeIf { it.items.isNotEmpty() } }
+    fun dropClip() { clip.value = null }
+
+    fun paste() {
+        val c = clip.value ?: return
+        val to = stack.value.lastOrNull()?.place ?: return
+        clip.value = null
+        jobs.start(if (c.move) "Moving" else "Copying", if (c.move) "Moved" else "Copied", c.items, size = { if (it.drive == null) Ops.sizeOf(it.file) else it.size }, after = { settle() }) { i, tick ->
+            when (to) {
+                is Place.InFolder -> if (i.drive == null) {
+                    if (c.move) moved(i, Ops.move(i.file, File(to.path), tick).path) else Ops.copy(i.file, File(to.path), tick)
+                } else {
+                    // A converted copy isn't the same document, and folders may hold some, so those originals stay on Drive.
+                    if (c.move && (i.isDir || i.drive.mime.startsWith("application/vnd.google-apps"))) throw OpFailed("Drive folders and Google documents can only be copied to the phone")
+                    drive.download(i, File(to.path), tick)
+                    if (c.move) drive.trash(i.drive.id)
+                }
+                is Place.InDrive -> if (i.drive == null) {
+                    drive.upload(i.file, to.id, { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.extension.lowercase()) }, tick)
+                    if (c.move) { bin.put(i.file); moved(i, null) }
+                } else if (c.move) drive.move(i.drive, to.id) else drive.copy(i, to.id)
+                else -> throw OpFailed("Files can't go here")
+            }
+        }
+    }
+
+    /** Small, quick changes, away from the main thread, that say so if they fail. */
+    private fun quick(block: suspend () -> Unit) = viewModelScope.launch {
+        try { withContext(Dispatchers.IO) { block() } } catch (e: CancellationException) { throw e } catch (e: Exception) { say(Ops.explain(e)) }
+        settle()
+    }
+
+    fun rename(name: String) {
+        val i = take().singleOrNull() ?: return
+        quick { if (i.drive != null) drive.rename(i.drive.id, name.trim()) else moved(i, Ops.rename(i.file, name.trim()).path) }
+    }
+
+    fun newFolder(name: String) {
+        val p = stack.value.lastOrNull()?.place
+        quick { if (p is Place.InDrive) drive.newFolder(p.id, name.trim()) else if (p is Place.InFolder) Ops.newFolder(File(p.path), name.trim()) }
+    }
+
+    fun zip() {
+        val items = take()
+        val first = items.firstOrNull()?.file ?: return
+        val dir = (stack.value.last().place as? Place.InFolder)?.let { File(it.path) } ?: first.parentFile!!
+        val name = if (items.size == 1) (if (first.isDirectory) first.name else first.nameWithoutExtension) else dir.name.takeIf { it != "0" } ?: "Files"
+        jobs.start("Zipping", "Zipped", listOf(items[0].copy(name = "$name.zip")), size = { items.sumOf { Ops.sizeOf(it.file) } }, after = { settle() }) { _, tick ->
+            Ops.zip(items.map { it.file }, Ops.freeName(dir, "$name.zip"), tick)
+        }
+    }
+
+    fun unzip(item: Item) {
+        picked.value = emptySet()
+        jobs.start("Extracting", "Extracted", listOf(item), after = { settle() }) { i, tick -> Ops.unzip(i.file, i.file.parentFile!!, tick) }
+    }
+
+    fun share() {
+        val items = take()
+        when {
+            items.any { it.isDir } -> say("Folders can't be shared. Zip them first")
+            items.isEmpty() -> Unit
+            items[0].drive != null -> fetch(items) { _events.trySend(Event.Share(it)) }
+            else -> _events.trySend(Event.Share(items.map { it.file }))
+        }
+    }
+
+    /** Adds what's chosen to favourites, or takes it out if all of it is already there. */
+    fun favourite() {
+        val paths = take().map { it.path }
+        val now = prefs.favourites.value
+        val remove = now.containsAll(paths)
+        prefs.setFavourites(if (remove) now - paths.toSet() else (now + paths).distinct())
+        say(if (remove) "Removed from favourites" else "Added to favourites")
+        refresh()
+    }
+
+    fun quieten() {
+        val folders = take().mapNotNull { it.file.parent }.distinct()
+        prefs.setQuiet((prefs.quiet.value + folders).distinct())
+        say("Hidden from Recent files: ${folders.joinToString { it.substringAfterLast('/') }}")
+        reload()
+    }
+
+    fun unquieten(folder: String) { prefs.setQuiet(prefs.quiet.value - folder); refresh() }
+
+    // Google Drive
+
+    fun openDrive() { if (home.value.drive.on && home.value.drive.problem == null) open(Place.InDrive("root", "Google Drive")) else connect() }
+
+    private fun connect() = viewModelScope.launch {
+        home.update { it.copy(drive = it.drive.copy(busy = true, problem = null)) }
+        try { auth.token(); connected() } catch (e: DriveAuth.NeedsYou) { _events.trySend(Event.AskGoogle(e.ask)) } catch (e: CancellationException) { throw e } catch (e: Exception) { driveProblem(e) }
+        home.update { it.copy(drive = it.drive.copy(busy = false)) }
+    }
+
+    fun googleAnswered(data: Intent?) = try { if (auth.finish(data) != null) connected() else say("Google Drive wasn't connected") } catch (e: Exception) { driveProblem(e) }
+
+    private fun connected() { prefs.driveOn = true; home.update { it.copy(drive = DriveState(on = true)) }; checkDrive() }
+    private fun driveProblem(e: Exception) = home.update { it.copy(drive = it.drive.copy(busy = false, problem = Ops.explain(e))) }
+
+    private fun checkDrive() = viewModelScope.launch {
+        try {
+            val s = withContext(Dispatchers.IO) { drive.space() }
+            home.update { it.copy(drive = DriveState(on = true, space = s)) }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { driveProblem(e) }
+    }
+
+    fun disconnect() = viewModelScope.launch {
+        withContext(Dispatchers.IO) {
+            // Ask Google to forget Larder too. If there's no connection, forgetting it here still works.
+            runCatching {
+                OkHttpClient().newCall(okhttp3.Request.Builder().url("https://oauth2.googleapis.com/revoke").post(okhttp3.FormBody.Builder().add("token", auth.token()).build()).build()).execute().close()
+            }
+            cache.deleteRecursively()
+        }
+        prefs.driveOn = false
+        home.update { it.copy(drive = DriveState()) }
     }
 }

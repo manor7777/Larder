@@ -37,6 +37,12 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
+      - name: Refresh the hidden graph
+        continue-on-error: true # the committed one is used instead
+        run: |
+          pipx install graphifyy==0.9.132
+          graphify update .
+          python3 tools/graph_asset.py
       - name: Unit tests
         run: ./gradlew testDebugUnitTest -PbuildNumber=${{ env.BUILD_NUMBER }}
       - name: Test builds can't be released

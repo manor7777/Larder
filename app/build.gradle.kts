@@ -63,6 +63,11 @@ dependencies {
     // Thumbnails, with frames from videos.
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-video:2.7.0")
+    // Google Drive: sign-in through Play services, then plain web requests.
+    implementation("com.google.android.gms:play-services-auth:21.3.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("org.json:json:20240303")
     testImplementation("junit:junit:4.13.2")
     // Draws screens on the JVM, so they can be checked without a phone.
     testImplementation("org.robolectric:robolectric:4.14.1")

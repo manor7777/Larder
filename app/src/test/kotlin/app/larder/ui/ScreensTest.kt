@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -14,11 +15,22 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import app.larder.Clip
+import app.larder.DriveState
+import app.larder.Failure
 import app.larder.HomeState
+import app.larder.JobState
 import app.larder.Listing
 import app.larder.Place
+import app.larder.SearchState
+import app.larder.Slice
+import app.larder.StorageState
 import app.larder.data.Category
 import app.larder.data.Item
+import app.larder.data.Look
+import app.larder.data.Sort
+import app.larder.data.SortBy
 import app.larder.data.Volume
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -42,7 +54,7 @@ class ScreensTest {
     private val files = listOf(
         file("holiday-list.pdf", 20), file("Voice note 14.m4a", 900), file("backup.zip", 4000), file("larder-0.1.1.apk", 9000), file("notes.txt", 90_000),
     )
-    private val home = HomeState(files, now - 1000, listOf(Volume("Internal storage", "/storage/emulated/0", 197_000_000_000, 256_000_000_000, true)))
+    private val home = HomeState(files, now - 1000, listOf(Volume("Internal storage", "/storage/emulated/0", 197_000_000_000, 256_000_000_000, true)), files.take(1), 12)
 
     private fun draw(name: String, mode: String = "dark", content: @Composable () -> Unit) {
         rule.setContent { LarderTheme(mode = mode) { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() } } }
@@ -55,13 +67,13 @@ class ScreensTest {
 
     @Test fun home() {
         val went = mutableListOf<Place>()
-        draw("home") { HomeScreen(home, { went += it }, {}) }
+        draw("home") { HomeScreen(home, HomeActions(go = { went += it })) }
         rule.onNodeWithText("2 NEW FILES").assertExists()
         rule.onNodeWithText("Downloads").performClick()
         assertEquals(listOf<Place>(Place.InCategory(Category.Downloads)), went)
     }
 
-    @Test fun homeLight() = draw("home-light", "light") { HomeScreen(home, {}, {}) }
+    @Test fun homeLight() = draw("home-light", "light") { HomeScreen(home, HomeActions()) }
 
     @Test fun plainTextIsReadableInEveryMode() {
         val seen = mutableListOf<Pair<Int, Int>>()
@@ -75,16 +87,56 @@ class ScreensTest {
 
     @Test fun access() = draw("access") { AccessScreen {} }
 
+    private val folder = Place.InFolder("/storage/emulated/0", "Internal storage")
+    private val listing = Listing(folder, listOf(file("DCIM", 5000, dir = true), file("Download", 60, dir = true)) + files, sort = Sort(SortBy.Name, false))
+
     @Test fun folder() {
-        val place = Place.InFolder("/storage/emulated/0", "Internal storage")
         val opened = mutableListOf<String>()
-        draw("folder") { ListScreen(Listing(place, listOf(file("DCIM", 5000, dir = true), file("Download", 60, dir = true)) + files), {}, { opened += it.name }) }
+        draw("folder") { ListScreen(listing, emptySet(), object : ListActions { override fun open(item: Item) { opened += item.name } }) }
         rule.onNodeWithText("Download").performClick()
         assertEquals(listOf("Download"), opened)
     }
 
+    @Test fun choosingAndDeleting() {
+        val asked = mutableListOf<Boolean>()
+        draw("choosing") { ListScreen(listing, files.take(2).map { it.path }.toSet(), object : ListActions { override fun delete(forever: Boolean) { asked += forever } }) }
+        rule.onNodeWithText("2 SELECTED").assertExists()
+        rule.onNodeWithText("Delete").performClick()
+        assertEquals(0, asked.size) // it asks first
+        rule.onNodeWithText("Move to bin").performClick()
+        assertEquals(listOf(false), asked)
+    }
+
+    @Test fun grid() = draw("grid") { ListScreen(listing.copy(grid = true), setOf(files[0].path), object : ListActions {}) }
+
     @Test fun closedFolder() {
-        draw("closed") { ListScreen(Listing(Place.InFolder("/storage/emulated/0/Android/data", "data"), emptyList(), closed = true), {}, {}) }
+        draw("closed") { ListScreen(listing.copy(items = emptyList(), problem = "Android doesn't let any app look in this folder."), emptySet(), object : ListActions {}) }
         rule.onNodeWithText("Android doesn't let any app look in this folder.").assertExists()
+    }
+
+    @Test fun search() = draw("search") { ListScreen(Listing(Place.Search, files.take(2)), emptySet(), object : ListActions {}, SearchState("o"), driveOn = true) }
+
+    @Test fun storage() = draw("storage") {
+        StorageScreen(StorageState(256_000_000_000, 197_000_000_000, listOf(Slice("Apps and Android", 120_000_000_000, null), Slice("Videos", 52_000_000_000, null), Slice("Images", 21_000_000_000, null), Slice("Recycle bin", 4_000_000_000, null))), {}, {})
+    }
+
+    @Test fun sevenTapsOpenTheGraph() {
+        var eggs = 0
+        draw("settings") { SettingsScreen(Look("#9FC1D6", "dark", "square"), {}, false, {}, listOf("/storage/emulated/0/Pictures/Screenshots"), {}, DriveState(), {}, {}, "0.1.2", { eggs++ }, {}) }
+        repeat(6) { rule.onNodeWithText("Larder File Manager").performScrollTo().performClick() }
+        assertEquals(0, eggs)
+        rule.onNodeWithText("Larder File Manager").performClick()
+        assertEquals(1, eggs)
+    }
+
+    @Test fun progress() = draw("progress") {
+        Column { Box(Modifier.weight(1f)) { HomeScreen(home, HomeActions()) }; PasteBar(Clip(files, true), folder, {}, {}); JobPanel(JobState(1, "Deleting", "Deleted", 1500, 612, "IMG_20261201_101500.jpg"), {}, {}) }
+    }
+
+    @Test fun failures() {
+        var again = 0
+        draw("failures") { JobPanel(JobState(1, "Deleting", "Deleted", 1500, 1500, finished = true, failures = listOf(Failure(files[0], "Android doesn't allow it here")), retry = { again++ }), {}, {}) }
+        rule.onNodeWithText("The other 1499 went through.").assertExists()
+        rule.onNodeWithText("Try again").performClick(); assertEquals(1, again)
     }
 }

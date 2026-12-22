@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Larder, inside</title>
+<style>
+  :root{--accent:#9fc1d6;--bg:#0d0f11;--panel:#161718;--text:#dae6f2;--muted:#9ca5ad;--line:#363a3d}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:15px/1.45 sans-serif}
+  body{display:flex;flex-direction:column}
+  #net{flex:1;min-height:0}
+  #card{border-top:1px solid var(--line);background:var(--panel);padding:14px 18px;max-height:42%;overflow:auto}
+  h2{font-size:18px;font-weight:500;margin:0;overflow-wrap:anywhere}
+  p{margin:4px 0 0;color:var(--muted);font-size:13px}
+  #near{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  button{min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:2px;background:var(--bg);color:var(--text);font:inherit;font-size:14px;overflow-wrap:anywhere;text-align:left}
+  button small{color:var(--accent);margin-right:6px}
+</style></head>
+<body><div id="net"></div><div id="card" aria-live="polite"></div>
+<script src="vis-network.min.js"></script><script src="graph.js"></script>
+<script>
+const look = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+for (const [k, v] of Object.entries(look)) if (/^[0-9a-f]{6}$/.test(v)) document.documentElement.style.setProperty('--' + k, '#' + v);
+const css = k => getComputedStyle(document.documentElement).getPropertyValue('--' + k).trim();
+const C = Object.fromEntries(['accent', 'bg', 'panel', 'text', 'muted', 'line'].map(k => [k, css(k)]));
+const {nodes, links} = GRAPH, near = nodes.map(() => []);
+for (const [a, b, how] of links) { near[a].push([b, how, true]); near[b].push([a, how, false]); }
+// Each source file gets its own hue, starting from the accent.
+const hsl = (() => { const [r, g, b] = [1, 3, 5].map(i => parseInt(C.accent.slice(i, i + 2), 16) / 255), hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo, l = (hi + lo) / 2;
+  const h = !d ? 0 : hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4; return [h * 60, d ? d / (1 - Math.abs(2 * l - 1)) * 100 : 0, l * 100]; })();
+const colour = g => `hsl(${(hsl[0] + g * 137.5) % 360} ${Math.max(28, Math.min(hsl[1], 50))}% ${hsl[2]}%)`;
+const data = new vis.DataSet(nodes.map(([label, , , g], id) => ({id, label, color: colour(g), size: 7 + Math.min(20, Math.sqrt(near[id].length) * 3.4), font: {color: C.text}})));
+const edges = new vis.DataSet(links.map(([from, to], id) => ({id, from, to})));
+const net = new vis.Network(document.getElementById('net'), {nodes: data, edges}, {
+  nodes: {shape: 'dot', borderWidth: 0, font: {size: 13, face: 'sans-serif', strokeWidth: 3, strokeColor: C.bg}, scaling: {label: {drawThreshold: 7}}},
+  edges: {color: {color: C.line, highlight: C.accent}, width: 1, selectionWidth: 1.5, smooth: false},
+  physics: {solver: 'forceAtlas2Based', forceAtlas2Based: {gravitationalConstant: -42, springLength: 60, avoidOverlap: .4}, stabilization: {iterations: 250}},
+  interaction: {hideEdgesOnZoom: true, tooltipDelay: 1e9}, layout: {randomSeed: 7, improvedLayout: false},
+});
+// Settled once, it stays still: the phone isn't working while you only look. Dragging a dot wakes it, so its neighbours follow.
+net.once('stabilizationIterationsDone', () => { net.setOptions({physics: {enabled: false}}); net.fit(); });
+let rest; net.on('dragStart', e => { if (e.nodes.length) { clearTimeout(rest); net.setOptions({physics: {enabled: true}}); } });
+net.on('dragEnd', e => { if (e.nodes.length) rest = setTimeout(() => net.setOptions({physics: {enabled: false}}), 1500); });
+const card = document.getElementById('card'), add = (tag, text, to = card) => { const e = document.createElement(tag); e.textContent = text; to.append(e); return e; };
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const words = {calls: ['calls', 'called by'], contains: ['has', 'in'], method: ['has', 'in'], case_of: ['has', 'in'], defines: ['has', 'in'], references: ['uses', 'used by'], imports: ['uses', 'used by'], implements: ['is a', 'includes'], inherits: ['is a', 'includes']};
+function show(id) {
+  card.replaceChildren(); card.scrollTop = 0;
+  if (id == null) { add('h2', 'You found the larder’s shelves'); add('p', `This is the code you’re running: ${nodes.length} pieces and ${links.length} links between them. Drag, pinch, or tap a dot.`); return; }
+  const [label, file, line] = nodes[id];
+  add('h2', label); add('p', file + (line ? `, line ${line}` : ''));
+  const box = add('div', ''); box.id = 'near';
+  const seen = new Set();
+  for (const [other, how, out] of near[id]) {
+    if (seen.has(other)) continue; seen.add(other);
+    const b = add('button', '', box); add('small', (words[how] || [how, how])[out ? 0 : 1], b); b.append(nodes[other][0]);
+    b.onclick = () => { net.selectNodes([other]); net.focus(other, {scale: 1.1, animation: !still && {duration: 350}}); show(other); };
+  }
+}
+net.on('click', e => show(e.nodes[0]));
+show();
+</script></body></html>

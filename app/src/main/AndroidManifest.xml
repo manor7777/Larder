@@ -1,14 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
-    <!-- The only permission. A file manager can't work without it. Never add the install permission: see AGENTS.md. -->
+    <!-- A file manager can't work without this one. Never add the install permission: see AGENTS.md. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage"/>
-    <application android:label="Larder File Manager" android:icon="@mipmap/ic_launcher" android:theme="@style/Theme.Larder" android:allowBackup="false" android:supportsRtl="true">
+    <!-- Google Drive only. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Long copies and deletes carry on, with a progress notification, when you leave the app. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <application android:name=".LarderApp" android:label="Larder File Manager" android:icon="@mipmap/ic_launcher" android:theme="@style/Theme.Larder" android:allowBackup="false" android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <service android:name=".JobService" android:exported="false" android:foregroundServiceType="dataSync"/>
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shared_paths"/>
         </provider>

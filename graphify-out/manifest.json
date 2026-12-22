@@ -6,45 +6,45 @@
     "semantic_hash": ""
   },
   ".github/workflows/build.yml": {
-    "mtime": 1797966035.4951947,
-    "seen": 1797966494.3267417,
-    "ast_hash": "a785d33c89ffddb356299ccb66ae6b1f",
+    "mtime": 1797967540.7985377,
+    "seen": 1797967542.4370472,
+    "ast_hash": "ebb5d28d43d9e9fff10b87f833fc27b8",
     "semantic_hash": ""
   },
   "app/build.gradle.kts": {
-    "mtime": 1797966271.1551785,
-    "seen": 1797966494.3267467,
-    "ast_hash": "caabd42c51fdafe080aa2cc3ad1f55f4",
+    "mtime": 1797967124.3261395,
+    "seen": 1797967444.9047365,
+    "ast_hash": "70909db43b7bb9164b946dbd78a050ce",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/app/larder/AppViewModel.kt": {
-    "mtime": 1797965905.5192173,
-    "seen": 1797966494.3267486,
-    "ast_hash": "4cfed5fdb522e305861412055973360f",
+    "mtime": 1797967540.7927635,
+    "seen": 1797967542.4370677,
+    "ast_hash": "44116a85c0c6e63bfc9627ca3e419d59",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/app/larder/MainActivity.kt": {
-    "mtime": 1797965905.5207534,
-    "seen": 1797966494.3267508,
-    "ast_hash": "d6c55b0c9007bed1d58ede965264a905",
+    "mtime": 1797967366.8659968,
+    "seen": 1797967444.904752,
+    "ast_hash": "c5f3df4916b447a1bf97f4db7695a1dc",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/app/larder/data/Files.kt": {
-    "mtime": 1797965905.5099587,
-    "seen": 1797966494.3267698,
-    "ast_hash": "c188fd6f6ff8945925285875de536535",
+    "mtime": 1797967033.6144962,
+    "seen": 1797967444.9047613,
+    "ast_hash": "0e29c21c4364cbe863c17f416b0ab3a1",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/app/larder/data/Library.kt": {
-    "mtime": 1797965905.515661,
-    "seen": 1797966494.3267746,
-    "ast_hash": "f01437af186eb9bc1dec0feb46d7c547",
+    "mtime": 1797967124.299516,
+    "seen": 1797967444.9047647,
+    "ast_hash": "4e47f2445f55772570f64b27b588268a",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/app/larder/platform/Open.kt": {
-    "mtime": 1797965905.5175478,
-    "seen": 1797966494.326777,
-    "ast_hash": "e1f103a0008408b27cc6c658fe9bb588",
+    "mtime": 1797967366.8637416,
+    "seen": 1797967444.9047716,
+    "ast_hash": "06584ebd7ca6e35b08c691c6997a2708",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/app/larder/ui/Kit.kt": {
@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "app/src/main/kotlin/app/larder/ui/Screens.kt": {
-    "mtime": 1797965905.522635,
-    "seen": 1797966494.326782,
-    "ast_hash": "072f33761a345afc0a4dd5e8f1a6fb3d",
+    "mtime": 1797967366.971531,
+    "seen": 1797967444.9047863,
+    "ast_hash": "ad627bf1280ea689a5af60456517ebb5",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/app/larder/ui/Theme.kt": {
@@ -72,9 +72,9 @@
     "semantic_hash": ""
   },
   "app/src/test/kotlin/app/larder/data/FilesTest.kt": {
-    "mtime": 1797965905.5242596,
-    "seen": 1797966494.3267863,
-    "ast_hash": "33870e487c996cafd6ce136c6d704d7f",
+    "mtime": 1797967033.6153061,
+    "seen": 1797967444.9047942,
+    "ast_hash": "b1adbef264df8e336b97c23bce2af57f",
     "semantic_hash": ""
   },
   "app/src/test/kotlin/app/larder/ui/PaletteTest.kt": {
@@ -84,9 +84,9 @@
     "semantic_hash": ""
   },
   "app/src/test/kotlin/app/larder/ui/ScreensTest.kt": {
-    "mtime": 1797966429.8031871,
-    "seen": 1797966494.3268073,
-    "ast_hash": "f9b1a2c9fa12291cd4ac31bbaefac42b",
+    "mtime": 1797967367.0145285,
+    "seen": 1797967444.9048007,
+    "ast_hash": "8096f85870e47e61bc2dfb63b9715259",
     "semantic_hash": ""
   },
   "build.gradle.kts": {
@@ -114,9 +114,9 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1797966429.9562736,
-    "seen": 1797966494.3268173,
-    "ast_hash": "3021229b1db4274633ec45806e14c0a8",
+    "mtime": 1797967540.7990417,
+    "seen": 1797967542.4371433,
+    "ast_hash": "2996cbc4c40dd5812b5c35c570e4d577",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
@@ -126,15 +126,141 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1797966429.9572668,
-    "seen": 1797966494.3268204,
-    "ast_hash": "b00598b095bc5cc24307607c294402e4",
+    "mtime": 1797967540.7993255,
+    "seen": 1797967542.4371479,
+    "ast_hash": "15b9b5297e658fdbb98a00bd53de1780",
     "semantic_hash": ""
   },
   "app/src/main/assets/licenses/Inter-OFL.txt": {
     "mtime": 1797965905.4640477,
     "seen": 1797966494.3268223,
     "ast_hash": "082d8cc7db39783f598b7eda8c911f9d",
+    "semantic_hash": ""
+  },
+  "app/src/main/assets/graph/vis-network.min.js": {
+    "mtime": 1797967439.8173804,
+    "seen": 1797967444.90474,
+    "ast_hash": "5fd84ba263372392cf0f40f95cd86b70",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/app/larder/JobService.kt": {
+    "mtime": 1797967439.8020499,
+    "seen": 1797967444.904745,
+    "ast_hash": "ef285dd4e85c787433c3eacb782481ae",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/app/larder/Jobs.kt": {
+    "mtime": 1797967124.3020313,
+    "seen": 1797967444.9047477,
+    "ast_hash": "acb953a0dc43fe7d4eacae9c06d71fc6",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/app/larder/LarderApp.kt": {
+    "mtime": 1797967124.3087502,
+    "seen": 1797967444.90475,
+    "ast_hash": "8fc37aa4be5c238fc6b824b2ad2663ff",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/app/larder/data/Bin.kt": {
+    "mtime": 1797967540.7923493,
+    "seen": 1797967542.4370801,
+    "ast_hash": "79468500a4f0c91c50bcdde66406d290",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/app/larder/data/DriveApi.kt": {
+    "mtime": 1797967124.2740312,
+    "seen": 1797967444.904756,
+    "ast_hash": "938181d2c4917b8e52611660cb9b9e9b",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/app/larder/data/Dupes.kt": {
+    "mtime": 1797967033.625776,
+    "seen": 1797967444.9047582,
+    "ast_hash": "d40fdf4b809fabc44982bce374fe7de3",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/app/larder/data/Ops.kt": {
+    "mtime": 1797967033.6180258,
+    "seen": 1797967444.9047658,
+    "ast_hash": "b095923a03b208a1954f599accb8fc10",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/app/larder/data/Prefs.kt": {
+    "mtime": 1797967124.280755,
+    "seen": 1797967444.9047678,
+    "ast_hash": "040293587df60b57fa9502fc55daf62b",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/app/larder/platform/DriveAuth.kt": {
+    "mtime": 1797967124.2793086,
+    "seen": 1797967444.9047694,
+    "ast_hash": "ad5a7c93b4792600e84f98c06fd1b9df",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/app/larder/ui/AppRoot.kt": {
+    "mtime": 1797967366.989622,
+    "seen": 1797967444.9047735,
+    "ast_hash": "93eb37989ca384634f5fe1822678dd0a",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/app/larder/ui/ListScreen.kt": {
+    "mtime": 1797967366.9820457,
+    "seen": 1797967444.9047785,
+    "ast_hash": "72dd74879076f5d0b27d36010a188fdc",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/app/larder/ui/MoreScreens.kt": {
+    "mtime": 1797967366.9947286,
+    "seen": 1797967444.9047809,
+    "ast_hash": "ce52594337cca966a233a25d11e08c51",
+    "semantic_hash": ""
+  },
+  "app/src/test/kotlin/app/larder/JobsTest.kt": {
+    "mtime": 1797967124.3102398,
+    "seen": 1797967444.9047906,
+    "ast_hash": "d6db4b835d8c725d71eaf2e9f487bab7",
+    "semantic_hash": ""
+  },
+  "app/src/test/kotlin/app/larder/data/DriveApiTest.kt": {
+    "mtime": 1797967124.3119237,
+    "seen": 1797967444.904792,
+    "ast_hash": "61a9da7045da6fccf1d0abc79e3236ad",
+    "semantic_hash": ""
+  },
+  "app/src/test/kotlin/app/larder/data/OpsTest.kt": {
+    "mtime": 1797967033.6311774,
+    "seen": 1797967444.9047964,
+    "ast_hash": "f5fafe00132559731276cdbd58eca848",
+    "semantic_hash": ""
+  },
+  "tools/graph_asset.py": {
+    "mtime": 1797967439.823157,
+    "seen": 1797967444.9048083,
+    "ast_hash": "a87220184cefb03f56f7117d9fd67460",
+    "semantic_hash": ""
+  },
+  "app/src/main/assets/graph/index.html": {
+    "mtime": 1797967439.8244836,
+    "seen": 1797967444.9048202,
+    "ast_hash": "069178d5e5ba4dae39c7ffd8152298af",
+    "semantic_hash": ""
+  },
+  "app/src/main/assets/licenses/vis-network-MIT.txt": {
+    "mtime": 1797967439.8217125,
+    "seen": 1797967444.9048238,
+    "ast_hash": "d147f14c7e6b7edc53fc9053bef1e483",
+    "semantic_hash": ""
+  },
+  "app/src/main/assets/graph/graph.js": {
+    "mtime": 1797967445.1068113,
+    "seen": 1797967542.4370577,
+    "ast_hash": "c1a4867387c7ede20580d688671d1065",
+    "semantic_hash": ""
+  },
+  "docs/google-drive.md": {
+    "mtime": 1797967540.7994883,
+    "seen": 1797967542.4371572,
+    "ast_hash": "19dff7439b7628bf8edb41e3e1e41044",
     "semantic_hash": ""
   }
 }

@@ -33,7 +33,7 @@ class FilesTest {
 
     @Test fun foldersComeFirstAndHiddenFilesDont() {
         tmp.newFile("b.txt"); tmp.newFile("A.txt"); tmp.newFile(".hidden"); tmp.newFolder("zed")
-        assertEquals(listOf("zed", "A.txt", "b.txt"), Files.list(tmp.root)!!.map { it.name })
+        assertEquals(listOf("zed", "A.txt", "b.txt"), Sort(SortBy.Name, false).apply(Files.list(tmp.root)!!).map { it.name })
     }
 
     @Test fun unreadableFolderIsNotAnEmptyOne() = assertNull(Files.list(File(tmp.root, "missing")))
@@ -43,5 +43,14 @@ class FilesTest {
         assertEquals(Kind.Image, kind("Photo.JPG"))
         assertEquals(Kind.Apk, kind("app.apk"))
         assertEquals(Kind.Other, kind("README"))
+    }
+
+    @Test fun sorting() {
+        val items = listOf(Item("/b", "b", 5, 1), Item("/a", "a", 9, 3), Item("/d", "d", 0, 2, isDir = true))
+        fun order(by: SortBy, down: Boolean) = Sort(by, down).apply(items).joinToString("") { it.name }
+        assertEquals("dab", order(SortBy.Name, false))
+        assertEquals("dba", order(SortBy.Name, true))
+        assertEquals("dab", order(SortBy.Date, true))
+        assertEquals("dba", order(SortBy.Size, false))
     }
 }

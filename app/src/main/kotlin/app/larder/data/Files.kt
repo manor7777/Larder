@@ -3,11 +3,42 @@ package app.larder.data
 import java.io.File
 import java.util.Locale
 
-/** One file or folder. [added] is when it arrived on the phone (Unix seconds), which can be much later than [modified]. */
-data class Item(val path: String, val name: String, val size: Long, val modified: Long, val isDir: Boolean = false, val added: Long = modified) {
-    val ext: String get() = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-    val kind: Kind get() = if (isDir) Kind.Folder else Kind.of(ext)
+/** Where a Drive file lives. [mime] matters because Google's own documents have no extension and can't be downloaded as they are. */
+data class DriveRef(val id: String, val mime: String, val parent: String?, val link: String?)
+
+/** Where a file in the recycle bin came from. [entry] is its own folder in the bin. */
+data class Binned(val original: String, val deletedAt: Long, val entry: String)
+
+/**
+ * One file or folder, on the phone or on Drive. [added] is when it arrived on the phone (Unix seconds), which can be much later than
+ * [modified]. [set] numbers groups of identical files.
+ */
+data class Item(
+    val path: String, val name: String, val size: Long, val modified: Long, val isDir: Boolean = false, val added: Long = modified,
+    val drive: DriveRef? = null, val binned: Binned? = null, val set: Int = 0,
+) {
+    val ext: String get() = if ('.' in name) name.substringAfterLast('.').lowercase(Locale.ROOT) else ""
+    val kind: Kind get() = when {
+        isDir -> Kind.Folder
+        drive != null && drive.mime.startsWith("application/vnd.google-apps") -> Kind.Document
+        else -> Kind.of(ext)
+    }
     val file: File get() = File(path)
+}
+
+enum class SortBy(val label: String) { Date("Date"), Name("Name"), Size("Size"), Type("Type") }
+
+data class Sort(val by: SortBy, val descending: Boolean) {
+    /** Folders always come first; ties are settled by name. */
+    fun apply(items: List<Item>): List<Item> {
+        val key: Comparator<Item> = when (by) {
+            SortBy.Date -> compareBy { it.added }
+            SortBy.Name -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+            SortBy.Size -> compareBy { it.size }
+            SortBy.Type -> compareBy({ it.kind }, { it.ext })
+        }
+        return items.sortedWith(compareByDescending<Item> { it.isDir }.then(if (descending) key.reversed() else key).thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+    }
 }
 
 enum class Kind {
@@ -28,14 +59,13 @@ enum class Kind {
 }
 
 object Files {
-    /** Folders first, then by name, ignoring case. */
-    val byName: Comparator<Item> = compareByDescending<Item> { it.isDir }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+    fun item(f: File): Item {
+        val isDir = f.isDirectory
+        return Item(f.path, f.name, if (isDir) 0 else f.length(), f.lastModified() / 1000, isDir)
+    }
 
-    /** What's in a folder, or null if it can't be read (Android closes Android/data to every app). Hidden files are left out. */
-    fun list(dir: File): List<Item>? = dir.listFiles()?.filterNot { it.name.startsWith(".") }?.map {
-        val isDir = it.isDirectory
-        Item(it.path, it.name, if (isDir) 0 else it.length(), it.lastModified() / 1000, isDir)
-    }?.sortedWith(byName)
+    /** What's in a folder, or null if it can't be read (Android closes Android/data to every app). */
+    fun list(dir: File, hidden: Boolean = false): List<Item>? = dir.listFiles()?.filter { hidden || !it.name.startsWith(".") }?.map(::item)
 
     /** Sizes the way Android's own settings show them: 1 GB = 1000 MB. */
     fun size(bytes: Long): String {

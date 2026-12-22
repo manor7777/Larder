@@ -31,11 +31,26 @@ class Library(private val ctx: Context) {
     private val visible = "${FileColumns.MIME_TYPE} IS NOT NULL AND ${FileColumns.DATA} NOT LIKE '%/Android/data/%' " +
         "AND ${FileColumns.DATA} NOT LIKE '%/Android/obb/%' AND ${FileColumns.DATA} NOT LIKE '%/.%'"
 
-    fun recent(limit: Int = 30): List<Item> = query(visible, limit)
+    /** The newest files, leaving out the [quiet] folders. */
+    fun recent(limit: Int, quiet: List<String> = emptyList()): List<Item> =
+        query(visible + quiet.joinToString("") { " AND ${FileColumns.DATA} NOT LIKE ? ESCAPE '\\'" }, limit, quiet.map { like(it) + "/%" })
 
-    fun category(c: Category): List<Item> = c.where?.let { query("$visible AND $it") } ?: Files.list(downloads).orEmpty().sortedByDescending { it.modified }
+    private fun like(s: String) = s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+    /** Files and folders whose name contains [text]. */
+    fun search(text: String): List<Item> = query(
+        "${FileColumns.DISPLAY_NAME} LIKE ? ESCAPE '\\' AND ${FileColumns.DATA} NOT LIKE '%/Android/data/%' AND ${FileColumns.DATA} NOT LIKE '%/Android/obb/%' AND ${FileColumns.DATA} NOT LIKE '%/.%'",
+        500, listOf("%${like(text)}%"), folders = true,
+    )
+
+    fun all(): List<Item> = query(visible)
+    fun large(): List<Item> = query("$visible AND ${FileColumns.SIZE} >= $LARGE")
+
+    fun category(c: Category): List<Item> = c.where?.let { query("$visible AND $it") } ?: Files.list(downloads).orEmpty()
 
     val downloads: File get() = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+
+    fun roots(): List<File> = ctx.getSystemService(StorageManager::class.java).storageVolumes.mapNotNull { it.directory }
 
     fun volumes(): List<Volume> = ctx.getSystemService(StorageManager::class.java).storageVolumes.mapNotNull { v ->
         val dir = v.directory ?: return@mapNotNull null
@@ -49,10 +64,11 @@ class Library(private val ctx: Context) {
         }.getOrNull()
     }
 
-    private fun query(where: String, limit: Int? = null): List<Item> {
-        val columns = arrayOf(FileColumns.DATA, FileColumns.SIZE, FileColumns.DATE_MODIFIED, FileColumns.DATE_ADDED)
+    private fun query(where: String, limit: Int? = null, values: List<String> = emptyList(), folders: Boolean = false): List<Item> {
+        val columns = arrayOf(FileColumns.DATA, FileColumns.SIZE, FileColumns.DATE_MODIFIED, FileColumns.DATE_ADDED, FileColumns.MIME_TYPE)
         val args = Bundle().apply {
             putString(ContentResolver.QUERY_ARG_SQL_SELECTION, where)
+            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, values.toTypedArray())
             putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "${FileColumns.DATE_ADDED} DESC, ${FileColumns._ID} DESC")
             limit?.let { putInt(ContentResolver.QUERY_ARG_LIMIT, it) }
         }
@@ -60,9 +76,13 @@ class Library(private val ctx: Context) {
         ctx.contentResolver.query(uri, columns, args, null)?.use { c ->
             while (c.moveToNext()) {
                 val path = c.getString(0) ?: continue
-                out += Item(path, path.substringAfterLast('/'), c.getLong(1), c.getLong(2), added = c.getLong(3))
+                // Folders are in the index too, as rows with no type.
+                val isDir = folders && c.isNull(4) && File(path).isDirectory
+                out += Item(path, path.substringAfterLast('/'), if (isDir) 0 else c.getLong(1), c.getLong(2), isDir, added = c.getLong(3))
             }
         }
         return out
     }
+
+    companion object { const val LARGE = 100_000_000L }
 }

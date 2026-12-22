@@ -6,6 +6,10 @@ Android file manager, package `app.larder`, launcher name "Larder File Manager".
 - **Never add `REQUEST_INSTALL_PACKAGES` or code that installs APKs.** Google Play Protect blocked every build of Firsthand that had it. CI fails the build if it appears in `app/src`. Be careful with any other new permission, and list it in the README.
 - The look: every colour comes from `ui/Palette.kt`, and shared parts from `ui/Kit.kt`. Use those, not Material's own buttons and chips, and take corners from `MaterialTheme.shapes`.
 - Accessibility: WCAG AA contrast, touch targets of at least 44 dp, labels on icon-only buttons, and layouts that survive large text.
+- File changes go through `data/Ops.kt` and `data/Bin.kt`: never overwrite, and never remove an original before its copy is complete. Add a test in `OpsTest` for any change there.
+- Anything slow or in bulk runs through `Jobs`: one file at a time, failures noted and skipped. `JobService` keeps it alive in the background.
+- Google Drive is `data/DriveApi.kt` (plain REST, tested against a stand-in server) and `platform/DriveAuth.kt` (Play services). No client ID or secret belongs in the repo.
+- The hidden graph (Settings > About, seven taps on the logo) is `assets/graph`. `graph.js` is generated: `graphify update . && python3 tools/graph_asset.py`.
 - Lists come from MediaStore (`data/Library.kt`), except folders, which are read directly (`data/Files.kt`). Keep both off the main thread.
 - `ScreensTest` draws each screen to `app/build/screens`. Look at the pictures after any visible change, in light and dark.
 - Building: `./gradlew testDebugUnitTest assembleRelease` with an Android SDK (platform 35, build-tools 35.0.0) in `ANDROID_HOME`.
