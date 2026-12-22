@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import app.larder.Clip
 import app.larder.DriveState
 import app.larder.Failure
@@ -28,7 +29,9 @@ import app.larder.Slice
 import app.larder.StorageState
 import app.larder.data.Category
 import app.larder.data.Item
+import app.larder.data.DriveKeys
 import app.larder.data.Look
+import app.larder.data.Release
 import app.larder.data.Sort
 import app.larder.data.SortBy
 import app.larder.data.Volume
@@ -122,7 +125,7 @@ class ScreensTest {
 
     @Test fun sevenTapsOpenTheGraph() {
         var eggs = 0
-        draw("settings") { SettingsScreen(Look("#9FC1D6", "dark", "square"), {}, false, {}, listOf("/storage/emulated/0/Pictures/Screenshots"), {}, DriveState(), {}, {}, "0.1.2", { eggs++ }, {}) }
+        draw("settings") { SettingsScreen(Look("#9FC1D6", "dark", "square"), {}, false, {}, listOf("/storage/emulated/0/Pictures/Screenshots"), {}, DriveState(), {}, {}, "0.1.2", null, false, true, {}, {}, {}, { eggs++ }, {}) }
         repeat(6) { rule.onNodeWithText("Larder File Manager").performScrollTo().performClick() }
         assertEquals(0, eggs)
         rule.onNodeWithText("Larder File Manager").performClick()
@@ -139,4 +142,20 @@ class ScreensTest {
         rule.onNodeWithText("The other 1499 went through.").assertExists()
         rule.onNodeWithText("Try again").performClick(); assertEquals(1, again)
     }
+
+    @Test fun updateOnHome() {
+        var got = 0
+        draw("update") { HomeScreen(home.copy(update = Release(9, "0.1.9", "")), HomeActions(update = { got++ })) }
+        rule.onNodeWithText("Larder 0.1.9 is out").assertExists(); rule.onNodeWithText("Download").performClick(); assertEquals(1, got)
+    }
+
+    @Test fun pastingGooglesFileFillsBothBoxes() {
+        val saved = mutableListOf<DriveKeys>()
+        draw("drive-setup") { DriveSetupScreen(null, DriveState(), { saved += it }, {}, {}, {}, {}) }
+        rule.onNodeWithText("Client ID, or the whole file").performTextInput("""{"installed":{"client_id":"1-a.apps.googleusercontent.com","client_secret":"shh"}}""")
+        rule.onNodeWithText("Save keys").performScrollTo().performClick()
+        assertEquals(listOf(DriveKeys("1-a.apps.googleusercontent.com", "shh")), saved)
+    }
+
+    @Test fun driveSignIn() = draw("drive-signin") { DriveSetupScreen("1-a.apps.googleusercontent.com", DriveState(ready = true), {}, {}, {}, {}, {}) }
 }

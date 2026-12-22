@@ -12,7 +12,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Check
@@ -38,6 +41,9 @@ import app.larder.R
 import app.larder.StorageState
 import app.larder.data.Files
 import app.larder.data.Look
+import app.larder.data.DriveKeys
+import app.larder.data.OpFailed
+import app.larder.data.Release
 
 @Composable
 private fun Page(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -83,7 +89,8 @@ fun StorageScreen(s: StorageState, go: (Place) -> Unit, back: () -> Unit) = Page
 @Composable
 fun SettingsScreen(
     look: Look, setLook: (Look) -> Unit, hidden: Boolean, setHidden: (Boolean) -> Unit, quiet: List<String>, unquiet: (String) -> Unit,
-    drive: DriveState, onDrive: () -> Unit, offDrive: () -> Unit, version: String, egg: () -> Unit, back: () -> Unit,
+    drive: DriveState, onDrive: () -> Unit, offDrive: () -> Unit, version: String,
+    update: Release?, checking: Boolean, autoUpdate: Boolean, setAutoUpdate: (Boolean) -> Unit, onCheck: () -> Unit, onUpdate: () -> Unit, egg: () -> Unit, back: () -> Unit,
 ) = Page("Settings", back) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Heading("Accent")
@@ -130,7 +137,16 @@ fun SettingsScreen(
             LineRow(Icons.Outlined.Cloud, drive.space?.email ?: "Connected", null, null)
             if (drive.problem != null) Text(drive.problem, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), color = muted)
             Rule(); LineRow(Icons.Outlined.CloudOff, "Disconnect", onClick = offDrive)
-        } else LineRow(Icons.Outlined.Cloud, "Connect", drive.problem, onDrive)
+        } else LineRow(Icons.Outlined.Cloud, if (drive.ready) "Sign in" else "Set up", null, onDrive)
+    }
+    Heading("Updates")
+    Group {
+        if (update != null) LineRow(Icons.Outlined.Download, "Download Larder ${update.version}", "In your browser", onUpdate)
+        else LineRow(Icons.Outlined.Refresh, if (checking) "Checking" else "Check for updates", null, if (checking) null else onCheck)
+        Rule()
+        Row(Modifier.fillMaxWidth().toggleable(autoUpdate, role = Role.Switch, onValueChange = setAutoUpdate).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Check once a day", Modifier.weight(1f)); Switch(autoUpdate, null)
+        }
     }
     Heading("About")
     Group {
@@ -148,6 +164,41 @@ fun SettingsScreen(
         ) {
             Image(painterResource(R.drawable.ic_launcher_foreground), "Larder logo", Modifier.size(64.dp).clip(MaterialTheme.shapes.medium).background(Color(0xFF0D0F11)))
             Column { Text("Larder File Manager", style = MaterialTheme.typography.titleMedium); Text("Version $version", color = muted, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+/** Where your own Google keys go. */
+@Composable
+fun DriveSetupScreen(savedId: String?, drive: DriveState, save: (DriveKeys) -> Unit, signIn: () -> Unit, forget: () -> Unit, guide: () -> Unit, back: () -> Unit) = Page("Google Drive", back) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.padding(horizontal = Gutter, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (savedId != null) {
+            Text("Your keys are saved. Sign in to let Larder use your Drive.", style = MaterialTheme.typography.titleMedium)
+            Text(savedId, color = muted, style = MaterialTheme.typography.bodySmall)
+            Text("Google opens in your browser and warns that it hasn't checked this app. That's expected, because the project is your own: choose Advanced, then Go to Larder.", color = muted)
+            if (drive.problem != null) Text(drive.problem, color = MaterialTheme.colorScheme.primary)
+            SolidButton(signIn) { Text("Sign in with Google") }
+            LineButton(forget) { Text("Remove these keys") }
+        } else {
+            Text("Larder uses your own Google project, so nobody else's use counts against you, or yours against them.", style = MaterialTheme.typography.titleMedium)
+            Text("The guide shows how to make one. At the end Google offers a file to download: paste its contents here, or paste the ID and secret one at a time.", color = muted)
+            LineButton(guide) { Text("Open the guide") }
+            var id by remember { mutableStateOf("") }
+            var secret by remember { mutableStateOf("") }
+            var wrong by remember { mutableStateOf<String?>(null) }
+            // The whole file can go in either box.
+            fun take(text: String, plain: (String) -> Unit) = try {
+                wrong = null
+                val k = DriveKeys.fromFile(text)
+                if (k != null) { id = k.id; secret = k.secret } else plain(text)
+            } catch (e: OpFailed) { wrong = e.message }
+            val typing = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password)
+            OutlinedTextField(id, { take(it) { t -> id = t } }, Modifier.fillMaxWidth(), label = { Text("Client ID, or the whole file") }, shape = MaterialTheme.shapes.small, keyboardOptions = typing, maxLines = 3)
+            OutlinedTextField(secret, { take(it) { t -> secret = t } }, Modifier.fillMaxWidth(), label = { Text("Client secret") }, shape = MaterialTheme.shapes.small, keyboardOptions = typing, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+            wrong?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+            SolidButton({ wrong = DriveKeys.problem(id, secret); if (wrong == null) save(DriveKeys(id, secret)) }, enabled = id.isNotBlank()) { Text("Save keys") }
+            Text("They're encrypted and stay on this phone.", color = muted, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

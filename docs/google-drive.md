@@ -1,19 +1,25 @@
 # Connecting Google Drive
 
-Google only lets an app into Drive if it belongs to a Google Cloud project. This is a one-off, free, and takes about ten minutes. Google moves these pages around, so a label may differ slightly.
+Google only lets an app into Drive through a Google Cloud project. Larder doesn't come with one: you make your own, so your use is never on anyone else's account, and theirs is never on yours. It takes about ten minutes, once. A computer is easier, but a phone works. Google moves these pages around, so a label may differ slightly.
 
-1. Open [console.cloud.google.com](https://console.cloud.google.com/), sign in, and create a project called **Larder**.
+1. Open [console.cloud.google.com](https://console.cloud.google.com/), sign in, and create a project called **Larder**. **Don't add a billing account.** You don't need one.
 2. Go to **APIs & Services > Library**, find **Google Drive API** and press **Enable**.
 3. Open **Google Auth Platform** and press **Get started**. App name **Larder**, your email for both addresses, audience **External**.
-4. Under **Clients**, press **Create client** and choose **Android**:
-   - Package name: `app.larder`
-   - SHA-1: `E3:AE:AE:C2:67:A7:86:4F:08:EB:B0:D6:40:F6:F8:73:0B:2F:D5:47`
-5. Under **Data access**, press **Add or remove scopes**, tick `https://www.googleapis.com/auth/drive`, and save.
-6. Under **Audience**, press **Publish app**. If you leave it in testing, add yourself as a test user, but Google then signs you out every seven days. You don't need to submit it for verification for your own use.
-7. In Larder, tap **Google Drive**. Google warns that it hasn't verified the app, because you made it yourself: choose **Advanced**, then **Go to Larder**.
+4. Under **Data access**, press **Add or remove scopes**, tick `https://www.googleapis.com/auth/drive`, and save.
+5. Under **Audience**, press **Publish app**. You don't need to submit it for verification for your own use. (Left in testing, you would have to add yourself as a test user, and Google would sign you out every seven days.)
+6. Under **Clients**, press **Create client** and choose **Desktop app**. Not Android: that kind has no keys to paste. Download the JSON file it offers straight away, because Google may not show the secret again.
+7. In Larder, tap **Google Drive**. Open the JSON file, copy everything in it, and paste it into the first box. Both boxes fill themselves in. You can also paste the client ID and secret one at a time. Press **Save keys**.
+8. Press **Sign in with Google**. Your browser opens and Google warns that it hasn't verified the app, because you made it yourself: choose **Advanced**, then **Go to Larder**. Tick the box for Drive if there is one, and finish.
 
-There is nothing to paste into Larder. Google recognises it by its package name and signing key, so a build signed with any other key needs its own client in step 4.
+Keep the JSON file private, or delete it once Larder is connected.
 
-**"Google doesn't know this app yet"** means step 4 is missing, has a typo, or was only just saved. Google can take a few minutes to notice.
+## What it costs
+Nothing for normal use. Google's limits are far above what one person reaches. It has said it plans to [charge for going over them](https://developers.google.com/workspace/drive/api/guides/quotas), which is why Larder uses your own project and why step 1 says to leave billing off.
 
-To remove access, use **Settings > Disconnect** in Larder, or [your Google account's connections](https://myaccount.google.com/connections).
+## If something goes wrong
+- **"Google doesn't recognise that client ID and secret":** they don't match, or the client was deleted. Remove the keys in Larder and paste them again.
+- **"The Drive API isn't switched on":** step 2 was missed, or was only just done. Wait a few minutes.
+- **The browser can't open the last page:** go back to Larder and check it still says *Waiting for Google*. It waits five minutes. Try again if not.
+
+## Removing access
+**Settings > Disconnect** signs out and keeps your keys. **Remove these keys** on the sign-in page forgets those too. You can also remove Larder from [your Google account's connections](https://myaccount.google.com/connections), or delete the project.

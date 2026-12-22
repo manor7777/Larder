@@ -79,7 +79,7 @@ fun AccessScreen(onAllow: () -> Unit) {
 }
 
 /** What Home can do. */
-class HomeActions(val go: (Place) -> Unit = {}, val open: (Item) -> Unit = {}, val pick: (Item) -> Unit = {}, val drive: () -> Unit = {})
+class HomeActions(val go: (Place) -> Unit = {}, val open: (Item) -> Unit = {}, val pick: (Item) -> Unit = {}, val drive: () -> Unit = {}, val update: () -> Unit = {})
 
 @Composable
 fun HomeScreen(state: HomeState, on: HomeActions) {
@@ -88,6 +88,12 @@ fun HomeScreen(state: HomeState, on: HomeActions) {
         PageHeader("Larder") {
             SquareButton(Icons.Outlined.Search, "Search") { on.go(Place.Search) }
             SquareButton(Icons.Outlined.Settings, "Settings") { on.go(Place.Settings) }
+        }
+        state.update?.let { u ->
+            Row(Modifier.padding(horizontal = Gutter, vertical = 8.dp).fillMaxWidth().panel().padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Larder ${u.version} is out", Modifier.weight(1f))
+                SolidButton(on.update) { Text("Download") }
+            }
         }
         Row(Modifier.fillMaxWidth().padding(start = Gutter, end = Gutter - 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Eyebrow(Files.recentTitle(state.newCount))
@@ -171,9 +177,8 @@ internal fun LineRow(icon: ImageVector?, text: String, note: String? = null, onC
 @Composable
 private fun DriveCard(d: DriveState, onClick: () -> Unit) {
     val note = when {
-        d.busy -> "Connecting"
         d.problem != null -> d.problem
-        !d.on -> "Not signed in"
+        !d.on -> if (d.ready) "Not signed in" else "Not set up"
         d.space == null -> ""
         d.space.total == null -> "${Files.size(d.space.used)} used"
         else -> "${Files.size(d.space.used)} / ${Files.size(d.space.total)}"

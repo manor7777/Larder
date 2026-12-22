@@ -19,12 +19,13 @@ import kotlinx.coroutines.sync.withLock
 
 data class Failure(val item: Item, val why: String)
 
-/** What a job is doing, or how it ended. [doing] is "Deleting", [did] "Deleted". */
+/** What a job is doing, or how it ended. [doing] is "Deleting", [did] "Deleted". Jobs that aren't about files aren't [counted]. */
 data class JobState(
     val id: Long, val doing: String, val did: String, val total: Int, val done: Int = 0, val name: String = "", val bytes: Long = 0, val itemSize: Long = 0,
-    val finished: Boolean = false, val cancelled: Boolean = false, val failures: List<Failure> = emptyList(), val undo: (() -> Unit)? = null, val retry: (() -> Unit)? = null,
+    val finished: Boolean = false, val cancelled: Boolean = false, val failures: List<Failure> = emptyList(), val undo: (() -> Unit)? = null, val retry: (() -> Unit)? = null, val counted: Boolean = true,
 ) {
     val fraction: Float get() = if (total == 0) 1f else ((done + if (itemSize > 0) (bytes.toFloat() / itemSize).coerceAtMost(1f) else 0f) / total).coerceIn(0f, 1f)
+    val title: String get() = if (counted) "$doing ${minOf(done + 1, total)} of $total" else doing
     val succeeded: Int get() = done - failures.size
 }
 
@@ -40,13 +41,13 @@ class Jobs(private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + 
     private var ids = 0L
 
     fun start(
-        doing: String, did: String, items: List<Item>, size: (Item) -> Long = { it.size }, undo: (() -> Unit)? = null,
+        doing: String, did: String, items: List<Item>, size: (Item) -> Long = { it.size }, undo: (() -> Unit)? = null, counted: Boolean = true,
         after: suspend (failed: List<Failure>) -> Unit = {}, each: suspend (Item, Tick) -> Unit,
     ): Job = scope.launch {
         turn.withLock {
             val id = ++ids
             running = coroutineContext[Job]
-            _state.value = JobState(id, doing, did, items.size)
+            _state.value = JobState(id, doing, did, items.size, counted = counted)
             onStart()
             val failures = ArrayList<Failure>()
             var cancelled = false
@@ -75,7 +76,7 @@ class Jobs(private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + 
             _state.update {
                 it?.copy(
                     finished = true, cancelled = cancelled, undo = undo,
-                    retry = if (again.isEmpty()) null else ({ start(doing, did, again, size, undo, after, each); Unit }),
+                    retry = if (again.isEmpty()) null else ({ start(doing, did, again, size, undo, counted, after, each); Unit }),
                 )
             }
             running = null

@@ -27,7 +27,9 @@ class Prefs(ctx: Context) {
     val showHidden = MutableStateFlow(p.getBoolean("hidden", false))
     fun setShowHidden(v: Boolean) { showHidden.value = v; p.edit().putBoolean("hidden", v).apply() }
 
-    var driveOn: Boolean get() = p.getBoolean("drive", false); set(v) = p.edit().putBoolean("drive", v).apply()
+    val checkUpdates = MutableStateFlow(p.getBoolean("updates", true))
+    fun setCheckUpdates(v: Boolean) { checkUpdates.value = v; p.edit().putBoolean("updates", v).apply() }
+    var lastUpdateCheck: Long get() = p.getLong("lastUpdateCheck", 0); set(v) = p.edit().putLong("lastUpdateCheck", v).apply()
     var lastOpened: Long get() = p.getLong("lastOpened", 0); set(v) = p.edit().putLong("lastOpened", v).apply()
 
     /** Sorting and layout are remembered for each kind of list. */

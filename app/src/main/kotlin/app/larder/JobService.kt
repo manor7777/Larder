@@ -41,8 +41,8 @@ class JobService : Service() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, JobService::class.java).setAction(CANCEL), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_launcher_foreground).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
-            .setContentTitle(if (s == null) "Working" else "${s.doing} ${minOf(s.done + 1, s.total)} of ${s.total}").setContentText(s?.name)
-            .setProgress(1000, ((s?.fraction ?: 0f) * 1000).toInt(), s == null)
+            .setContentTitle(s?.title ?: "Working").setContentText(s?.name)
+            .setProgress(1000, ((s?.fraction ?: 0f) * 1000).toInt(), s?.counted != true)
             .addAction(Notification.Action.Builder(null, "Cancel", stop).build()).build()
     }
 

@@ -14,7 +14,8 @@ A file manager for Android, with your newest files first. Built with Kotlin and 
 - **Nothing is overwritten.** A name clash becomes "name (1)". A move removes the original only once the copy is complete.
 - **Recycle bin:** deleted files wait 30 days and can be restored, and *Undo* appears straight after deleting. They take up space until then. *Delete for good* skips the bin.
 - **Manage storage:** what's using space, files over 100 MB, and duplicates (compared by content, not name).
-- **Google Drive:** browse, search, open, upload, download, rename, move and delete. Copy in one place and paste in the other. Google Docs, Sheets and Slides download as Word, Excel and PowerPoint files. Needs a one-off [setup](docs/google-drive.md).
+- **Google Drive:** browse, search, open, upload, download, rename, move and delete. Copy in one place and paste in the other. Google Docs, Sheets and Slides download as Word, Excel and PowerPoint files. You use your own Google project, and paste its keys into Larder once: see the [setup guide](docs/google-drive.md).
+- **Updates:** Larder asks GitHub once a day whether there is a newer release (you can switch that off) and shows a *Download* button on Home. It opens in your browser; Larder never downloads or installs its own updates.
 - **Settings:** accent colour (or your wallpaper's), light, dark or black theme, square or soft corners, hidden files.
 
 ## Permissions
@@ -22,7 +23,7 @@ A file manager for Android, with your newest files first. Built with Kotlin and 
 |---|---|
 | All files access | A file manager can't work without it |
 | Install unknown apps | Tapping an APK opens Android's installer. Android asks you to allow Larder the first time |
-| Internet | Google Drive only |
+| Internet | Google Drive, and the update check on GitHub |
 | Foreground service, notifications | Long jobs continue, with progress, when you leave the app |
 
 Android stops every app from looking inside `Android/data`.

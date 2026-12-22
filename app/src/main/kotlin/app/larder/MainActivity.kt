@@ -11,7 +11,6 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
@@ -33,7 +32,6 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val vm by viewModels<AppViewModel>()
-    private val google = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { vm.googleAnswered(it.data) }
     private val notify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,7 +46,6 @@ class MainActivity : ComponentActivity() {
                             is Event.Open -> openFile(this@MainActivity, e.item)
                             is Event.Web -> openWeb(this@MainActivity, e.url)
                             is Event.Share -> shareFiles(this@MainActivity, e.files)
-                            is Event.AskGoogle -> google.launch(IntentSenderRequest.Builder(e.ask.intentSender).build())
                         }
                     }
                 }

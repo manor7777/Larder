@@ -1,8 +1,6 @@
 package app.larder
 
 import android.app.Application
-import android.app.PendingIntent
-import android.content.Intent
 import android.database.ContentObserver
 import android.os.Environment
 import android.os.Handler
@@ -11,7 +9,7 @@ import android.webkit.MimeTypeMap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.larder.data.*
-import app.larder.platform.DriveAuth
+import app.larder.platform.KeyVault
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,6 +40,7 @@ sealed interface Place {
     data object Duplicates : Place { override val title = "Duplicates"; override val key = "duplicates" }
     data object Storage : Place { override val title = "Manage storage"; override val key = "storage" }
     data object Settings : Place { override val title = "Settings"; override val key = "settings" }
+    data object DriveSetup : Place { override val title = "Google Drive"; override val key = "driveSetup" }
     data object Graph : Place { override val title = "Larder, inside"; override val key = "graph" }
 
     /** Files can be put here. */
@@ -51,11 +50,12 @@ sealed interface Place {
 /** [items] is null while loading. [problem] says why there is nothing to show. */
 data class Listing(val place: Place, val items: List<Item>? = null, val problem: String? = null, val sort: Sort = Sort(SortBy.Date, true), val grid: Boolean = false)
 
-data class DriveState(val on: Boolean = false, val busy: Boolean = false, val space: DriveSpace? = null, val problem: String? = null)
+/** [ready] once keys are saved, [on] once signed in. */
+data class DriveState(val ready: Boolean = false, val on: Boolean = false, val space: DriveSpace? = null, val problem: String? = null)
 
 data class HomeState(
     val recent: List<Item>? = null, val seenUpTo: Long = Long.MAX_VALUE, val volumes: List<Volume> = emptyList(),
-    val favourites: List<Item> = emptyList(), val binned: Int = 0, val drive: DriveState = DriveState(),
+    val favourites: List<Item> = emptyList(), val binned: Int = 0, val drive: DriveState = DriveState(), val update: Release? = null,
 ) {
     val newCount get() = recent.orEmpty().count { it.added > seenUpTo }
 }
@@ -71,7 +71,6 @@ sealed interface Event {
     data class Open(val item: Item) : Event
     data class Web(val url: String) : Event
     data class Share(val files: List<File>) : Event
-    data class AskGoogle(val ask: PendingIntent) : Event
 }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -79,8 +78,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
     val jobs = (app as LarderApp).jobs
     private val bin = Bin(library::roots)
-    private val auth by lazy { DriveAuth(app) }
-    private val drive by lazy { DriveApi(OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS).build(), { auth.token(it) }) }
+    private val http = OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS).build()
+    private val auth = DriveAuth(http, KeyVault(app))
+    private val drive = DriveApi(http, { auth.token(it) })
     private val cache = File(app.cacheDir, "drive")
 
     val allowed = MutableStateFlow(false)
@@ -103,10 +103,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     init {
         // "New" means since the last time Larder was opened. On first run nothing is.
         val now = System.currentTimeMillis() / 1000
-        home.value = HomeState(seenUpTo = prefs.lastOpened.takeIf { it > 0 } ?: now, drive = DriveState(on = prefs.driveOn))
+        home.value = HomeState(seenUpTo = prefs.lastOpened.takeIf { it > 0 } ?: now)
         prefs.lastOpened = now
         app.contentResolver.registerContentObserver(library.uri, true, observer)
-        if (prefs.driveOn) checkDrive()
+        viewModelScope.launch {
+            val (ready, on) = withContext(Dispatchers.IO) { (auth.keys != null) to auth.signedIn } // unlocking the keys takes a moment
+            home.update { it.copy(drive = DriveState(ready, on)) }
+            if (on) checkDrive()
+        }
+        if (prefs.checkUpdates.value && now - prefs.lastUpdateCheck > 86_400) checkForUpdate(quietly = true)
     }
 
     override fun onCleared() = getApplication<Application>().contentResolver.unregisterContentObserver(observer)
@@ -203,7 +208,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     Place.Duplicates -> before?.filter { it.file.exists() }?.groupBy { it.set }?.values?.filter { it.size > 1 }?.flatten()
                         ?: Dupes.find(library.all()) { coroutineContextCheck() }
                     Place.Storage -> { loadStorage(); emptyList() }
-                    Place.Settings, Place.Graph -> emptyList()
+                    Place.Settings, Place.Graph, Place.DriveSetup -> emptyList()
                 }
                 val b = blank(place)
                 b.copy(items = if (place == Place.Duplicates) items else b.sort.apply(items))
@@ -372,35 +377,60 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // Google Drive
 
-    fun openDrive() { if (home.value.drive.on && home.value.drive.problem == null) open(Place.InDrive("root", "Google Drive")) else connect() }
+    val driveId: String? get() = auth.keys?.id
 
-    private fun connect() = viewModelScope.launch {
-        home.update { it.copy(drive = it.drive.copy(busy = true, problem = null)) }
-        try { auth.token(); connected() } catch (e: DriveAuth.NeedsYou) { _events.trySend(Event.AskGoogle(e.ask)) } catch (e: CancellationException) { throw e } catch (e: Exception) { driveProblem(e) }
-        home.update { it.copy(drive = it.drive.copy(busy = false)) }
+    fun openDrive() = open(if (home.value.drive.on) Place.InDrive("root", "Google Drive") else Place.DriveSetup)
+    fun openGuide() { _events.trySend(Event.Web("https://github.com/manor7777/Larder/blob/main/docs/google-drive.md")) }
+
+    fun saveKeys(k: DriveKeys) = quickDrive { auth.save(k); home.update { it.copy(drive = DriveState(ready = true)) } }
+    fun forgetKeys() = quickDrive { auth.disconnect(); auth.forget(); home.update { it.copy(drive = DriveState()) } }
+    fun disconnect() = quickDrive { auth.disconnect(); cache.deleteRecursively(); home.update { it.copy(drive = DriveState(ready = true)) } }
+
+    private fun quickDrive(block: () -> Unit) { viewModelScope.launch { try { withContext(Dispatchers.IO) { block() } } catch (e: Exception) { say(Ops.explain(e)) } } }
+
+    /** Runs as a job, so Android keeps Larder awake to hear Google's answer while the browser is in front. */
+    fun signIn() {
+        if (jobs.state.value?.finished == false) return say("Let the current job finish first")
+        val google = Item("google", "Google Drive", 0, 0)
+        jobs.start("Waiting for Google", "Connected to Google Drive", listOf(google), counted = false) { _, _ ->
+            auth.signIn { _events.trySend(Event.Web(it)) }
+            withContext(Dispatchers.Main) {
+                home.update { it.copy(drive = DriveState(ready = true, on = true)) }
+                if (stack.value.lastOrNull()?.place == Place.DriveSetup) back()
+                checkDrive()
+            }
+        }
     }
-
-    fun googleAnswered(data: Intent?) = try { if (auth.finish(data) != null) connected() else say("Google Drive wasn't connected") } catch (e: Exception) { driveProblem(e) }
-
-    private fun connected() { prefs.driveOn = true; home.update { it.copy(drive = DriveState(on = true)) }; checkDrive() }
-    private fun driveProblem(e: Exception) = home.update { it.copy(drive = it.drive.copy(busy = false, problem = Ops.explain(e))) }
 
     private fun checkDrive() = viewModelScope.launch {
         try {
             val s = withContext(Dispatchers.IO) { drive.space() }
-            home.update { it.copy(drive = DriveState(on = true, space = s)) }
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { driveProblem(e) }
+            home.update { it.copy(drive = DriveState(ready = true, on = true, space = s)) }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            val on = withContext(Dispatchers.IO) { auth.signedIn } // a withdrawn sign-in goes back to the sign-in page
+            home.update { it.copy(drive = DriveState(ready = true, on = on, space = it.drive.space.takeIf { on }, problem = Ops.explain(e))) }
+        }
     }
 
-    fun disconnect() = viewModelScope.launch {
-        withContext(Dispatchers.IO) {
-            // Ask Google to forget Larder too. If there's no connection, forgetting it here still works.
-            runCatching {
-                OkHttpClient().newCall(okhttp3.Request.Builder().url("https://oauth2.googleapis.com/revoke").post(okhttp3.FormBody.Builder().add("token", auth.token()).build()).build()).execute().close()
-            }
-            cache.deleteRecursively()
+    // Updates
+
+    val checking = MutableStateFlow(false)
+    fun checkNow() = checkForUpdate(quietly = false)
+
+    private fun checkForUpdate(quietly: Boolean) {
+        if (checking.value) return
+        checking.value = true
+        viewModelScope.launch {
+            try {
+                val app = getApplication<Application>()
+                val found = withContext(Dispatchers.IO) { Updates.check(http, app.packageManager.getPackageInfo(app.packageName, 0).longVersionCode) }
+                prefs.lastUpdateCheck = System.currentTimeMillis() / 1000
+                home.update { it.copy(update = found) }
+                if (found == null && !quietly) say("You have the latest version")
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { if (!quietly) say(Ops.explain(e)) } finally { checking.value = false }
         }
-        prefs.driveOn = false
-        home.update { it.copy(drive = DriveState()) }
     }
+
+    /** Hands the download to the browser. */
+    fun getUpdate() { home.value.update?.let { _events.trySend(Event.Web(it.apk)) } }
 }

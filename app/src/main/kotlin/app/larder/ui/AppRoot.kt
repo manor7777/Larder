@@ -37,6 +37,8 @@ fun AppRoot(vm: AppViewModel, askForAccess: () -> Unit) {
     val hidden by vm.prefs.showHidden.collectAsStateWithLifecycle()
     val quiet by vm.prefs.quiet.collectAsStateWithLifecycle()
     val favourites by vm.prefs.favourites.collectAsStateWithLifecycle()
+    val updates by vm.prefs.checkUpdates.collectAsStateWithLifecycle()
+    val checking by vm.checking.collectAsStateWithLifecycle()
     val actions = remember(vm) { VmActions(vm) }
     // Remembers how far each page was scrolled while you're deeper in.
     val pages = rememberSaveableStateHolder()
@@ -49,12 +51,13 @@ fun AppRoot(vm: AppViewModel, askForAccess: () -> Unit) {
             val key = "${stack.size} ${top?.place}"
             pages.SaveableStateProvider(key) {
                 when (val p = top?.place) {
-                    null -> HomeScreen(home, remember(vm) { HomeActions(vm::open, vm::openItem, vm::pickFromRecent, vm::openDrive) })
+                    null -> HomeScreen(home, remember(vm) { HomeActions(vm::open, vm::openItem, vm::pickFromRecent, vm::openDrive, vm::getUpdate) })
                     Place.Storage -> StorageScreen(storage, vm::open, vm::back)
                     Place.Settings -> SettingsScreen(
-                        look, vm.prefs::setLook, hidden, vm.prefs::setShowHidden, quiet, vm::unquieten, home.drive, vm::openDrive, { vm.disconnect() }, versionName(), { vm.open(Place.Graph) }, vm::back,
+                        look, vm.prefs::setLook, hidden, vm.prefs::setShowHidden, quiet, vm::unquieten, home.drive, vm::openDrive, { vm.disconnect() }, versionName(), home.update, checking, updates, vm.prefs::setCheckUpdates, vm::checkNow, vm::getUpdate, { vm.open(Place.Graph) }, vm::back,
                     )
                     Place.Graph -> GraphScreen(vm::back)
+                    Place.DriveSetup -> DriveSetupScreen(remember(home.drive) { vm.driveId }, home.drive, vm::saveKeys, vm::signIn, vm::forgetKeys, vm::openGuide, vm::back)
                     else -> CompositionLocalProvider(LocalDriveSearch provides (p == Place.Search && search.onDrive)) {
                         ListScreen(top, picked, actions, search.takeIf { p == Place.Search }, home.drive.on, favourites)
                     }
@@ -112,7 +115,7 @@ private fun Bar(content: @Composable RowScope.() -> Unit) = Column(Modifier.fill
 @Composable
 fun JobPanel(s: JobState, cancel: () -> Unit, dismiss: () -> Unit) {
     if (s.finished && s.failures.isNotEmpty()) {
-        Box2(if (s.failures.size == 1) "1 item failed" else "${s.failures.size} items failed", dismiss, { Buttons { LineButton(dismiss) { Text("Close") }; s.retry?.let { SolidButton(it) { Text("Try again") } } } }) {
+        Box2(if (!s.counted) "That didn't work" else if (s.failures.size == 1) "1 item failed" else "${s.failures.size} items failed", dismiss, { Buttons { LineButton(dismiss) { Text("Close") }; s.retry?.let { SolidButton(it) { Text("Try again") } } } }) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (s.succeeded > 0) Text("The other ${s.succeeded} went through.")
                 LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -125,16 +128,16 @@ fun JobPanel(s: JobState, cancel: () -> Unit, dismiss: () -> Unit) {
     if (s.finished) {
         LaunchedEffect(s.id) { delay(if (s.undo != null) 7000 else 2500); dismiss() }
         Bar {
-            Text((if (s.cancelled) "Cancelled. " else "") + "${s.did} ${items(s.succeeded)}", Modifier.weight(1f))
+            Text(if (!s.counted) (if (s.cancelled) "Cancelled" else s.did) else (if (s.cancelled) "Cancelled. " else "") + "${s.did} ${items(s.succeeded)}", Modifier.weight(1f))
             if (s.undo != null && s.succeeded > 0) LineButton({ dismiss(); s.undo.invoke() }) { Text("Undo") }
         }
         return
     }
     Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainer)) {
-        Meter(s.fraction)
+        if (s.counted) Meter(s.fraction)
         Bar {
             Column(Modifier.weight(1f)) {
-                Text("${s.doing} ${minOf(s.done + 1, s.total)} of ${s.total}")
+                Text(s.title)
                 Text(s.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             LineButton(cancel) { Text("Cancel") }

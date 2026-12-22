@@ -4,17 +4,24 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage"/>
     <!-- Lets you tap an APK to install it. Android's own installer asks and does the work. Play Protect may object: see AGENTS.md. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
-    <!-- Google Drive only. -->
+    <!-- Google Drive, and asking GitHub whether there is a newer Larder. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Long copies and deletes carry on, with a progress notification, when you leave the app. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application android:name=".LarderApp" android:label="Larder File Manager" android:icon="@mipmap/ic_launcher" android:theme="@style/Theme.Larder" android:allowBackup="false" android:supportsRtl="true">
-        <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- The "Back to Larder" link after signing in to Google. It carries nothing and only brings Larder to the front. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="larder" android:host="back"/>
             </intent-filter>
         </activity>
         <service android:name=".JobService" android:exported="false" android:foregroundServiceType="dataSync"/>

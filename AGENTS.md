@@ -8,7 +8,8 @@ Android file manager, package `app.larder`, launcher name "Larder File Manager".
 - Accessibility: WCAG AA contrast, touch targets of at least 44 dp, labels on icon-only buttons, and layouts that survive large text.
 - File changes go through `data/Ops.kt` and `data/Bin.kt`: never overwrite, and never remove an original before its copy is complete. Add a test in `OpsTest` for any change there.
 - Anything slow or in bulk runs through `Jobs`: one file at a time, failures noted and skipped. `JobService` keeps it alive in the background.
-- Google Drive is `data/DriveApi.kt` (plain REST, tested against a stand-in server) and `platform/DriveAuth.kt` (Play services). No client ID or secret belongs in the repo.
+- Google Drive is `data/DriveApi.kt` (plain REST) and `data/DriveAuth.kt` (browser sign-in with PKCE and a loopback address), both tested against stand-in servers. Each user pastes the keys of their own Desktop app client, kept in `platform/KeyVault.kt`. **Never ship a client ID or secret, and don't bring back Play services sign-in:** the owner must not carry anyone else's quota or bill.
+- Updates (`data/Updates.kt`) only find the link and open it in the browser. Never download or install an update in the app: Play Protect.
 - The hidden graph (Settings > About, seven taps on the logo) is `assets/graph`. `graph.js` is generated: `graphify update . && python3 tools/graph_asset.py`.
 - Lists come from MediaStore (`data/Library.kt`), except folders, which are read directly (`data/Files.kt`). Keep both off the main thread.
 - `ScreensTest` draws each screen to `app/build/screens`. Look at the pictures after any visible change, in light and dark.
