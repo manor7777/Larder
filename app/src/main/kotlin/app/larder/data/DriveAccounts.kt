@@ -5,8 +5,8 @@ import org.json.JSONArray
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-/** A Google account you've added. [on] is false once its sign-in has run out or been withdrawn: it stays listed, to sign in to again. */
-data class DriveAccount(val id: String, val email: String? = null, val on: Boolean = true, val space: DriveSpace? = null, val problem: String? = null)
+/** A Google account you've added. [on] is false once its sign-in has run out or been withdrawn: it stays listed, to sign in to again. [teams] is true if it belongs to any shared drives. */
+data class DriveAccount(val id: String, val email: String? = null, val on: Boolean = true, val space: DriveSpace? = null, val problem: String? = null, val teams: Boolean = false)
 
 /**
  * The Google accounts you've added, all through the one set of keys. Each has its own sign-in and an [id][DriveAccount.id] that's never used

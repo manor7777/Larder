@@ -32,7 +32,13 @@ sealed interface Place {
     val key: String
     data class InCategory(val category: Category) : Place { override val title get() = category.title; override val key get() = category.name }
     data class InFolder(val path: String, override val title: String) : Place { override val key get() = "folder" }
-    data class InDrive(val account: String, val id: String, override val title: String) : Place { override val key get() = "drive" }
+    data class InDrive(val account: String, val id: String, override val title: String, val team: String? = null) : Place {
+        override val key get() = if (id == DriveApi.SHARED) "driveShared" else "drive"
+        /** One of the account's top pages: My Drive, Shared with me or Shared drives. */
+        val top get() = id == "root" || !real
+        /** An actual folder, and not just a list. */
+        val real get() = id != DriveApi.SHARED && id != DriveApi.TEAMS
+    }
     data object Recent : Place { override val title = "Recent files"; override val key = "recent" }
     data object Search : Place { override val title = "Search"; override val key = "search" }
     data object InBin : Place { override val title = "Recycle bin"; override val key = "bin" }
@@ -44,7 +50,7 @@ sealed interface Place {
     data object Graph : Place { override val title = "Larder, inside"; override val key = "graph" }
 
     /** Files can be put here. */
-    val takesFiles get() = this is InFolder || this is InDrive
+    val takesFiles get() = this is InFolder || this is InDrive && real
 }
 
 /** [items] is null while loading. [problem] says why there is nothing to show. */
@@ -172,7 +178,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val d = item.drive
         when {
             item.binned != null -> toggle(item)
-            d != null && item.isDir -> open(Place.InDrive(d.account, d.id, item.name))
+            d != null && item.isDir -> open(Place.InDrive(d.account, d.id, item.name, d.team))
             item.isDir -> open(Place.InFolder(item.path, item.name))
             d == null -> _events.trySend(Event.Open(item))
             d.mime.startsWith("application/vnd.google-apps") && d.link != null -> _events.trySend(Event.Web(d.link))
@@ -190,7 +196,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun defaultSort(p: Place) = when (p) {
-        is Place.InFolder, is Place.InDrive -> Sort(SortBy.Name, false)
+        is Place.InDrive -> if (p.id == DriveApi.SHARED) Sort(SortBy.Date, true) else Sort(SortBy.Name, false)
+        is Place.InFolder -> Sort(SortBy.Name, false)
         Place.Large -> Sort(SortBy.Size, true)
         else -> Sort(SortBy.Date, true)
     }
@@ -204,7 +211,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val items = when (place) {
                     is Place.InCategory -> library.category(place.category)
                     is Place.InFolder -> Files.list(File(place.path), prefs.showHidden.value)?.filter { it.name != Bin.FOLDER } ?: throw OpFailed("Android doesn't let any app look in this folder.")
-                    is Place.InDrive -> accounts.api(place.account).list(place.id)
+                    is Place.InDrive -> accounts.api(place.account).list(place.id, place.team)
                     Place.Recent -> library.recent(300, prefs.quiet.value)
                     Place.Search -> search.value.let { s -> if (s.text.isBlank()) emptyList() else if (s.account != null) accounts.api(s.account).search(s.text.trim()) else library.search(s.text.trim()) }
                     Place.InBin -> bin.list()
@@ -254,7 +261,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // Choosing
 
-    fun toggle(item: Item) = picked.update { if (item.path in it) it - item.path else it + item.path }
+    /** Shared drives themselves can only be opened. */
+    fun toggle(item: Item) { if ((stack.value.lastOrNull()?.place as? Place.InDrive)?.id != DriveApi.TEAMS) pick(item) }
+    private fun pick(item: Item) = picked.update { if (item.path in it) it - item.path else it + item.path }
     fun pickAll() { val all = stack.value.last().items.orEmpty().map { it.path }.toSet(); picked.update { if (it.size == all.size) emptySet() else all } }
     fun pickExtras() { picked.value = Dupes.extras(stack.value.last().items.orEmpty()).map { it.path }.toSet() }
     fun pickFromRecent(item: Item) { open(Place.Recent); picked.value = setOf(item.path) }
@@ -398,6 +407,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Opens an account, or the page to sign in when there is none or its sign-in has run out. */
     fun openDrive(a: DriveAccount?) = open(if (a?.on == true) Place.InDrive(a.id, "root", home.value.drive.title(a)) else Place.DriveSetup)
+    /** Swaps between an account's top pages, so Back still leaves the account. */
+    fun switchDrive(id: String) {
+        val p = stack.value.lastOrNull()?.place as? Place.InDrive ?: return
+        if (p.id == id) return
+        stack.update { it.dropLast(1) }
+        open(p.copy(id = id, team = null))
+    }
     fun openGuide() { _events.trySend(Event.Web("https://github.com/manor7777/Larder/blob/main/docs/google-drive.md")) }
 
     fun saveKeys(k: DriveKeys) = quickDrive { accounts.save(k) }
@@ -414,7 +430,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Lists the accounts as they're saved, keeping what's known about how full each is. */
     private suspend fun showAccounts() {
         val (ready, now) = withContext(Dispatchers.IO) { (accounts.keys != null) to accounts.list() } // unlocking the keys takes a moment
-        home.update { h -> h.copy(drive = DriveState(ready, now.map { a -> h.drive.accounts.find { it.id == a.id }?.let { a.copy(space = it.space, problem = it.problem) } ?: a })) }
+        home.update { h -> h.copy(drive = DriveState(ready, now.map { a -> h.drive.accounts.find { it.id == a.id }?.let { a.copy(space = it.space, problem = it.problem, teams = it.teams) } ?: a })) }
     }
 
     /** Runs as a job, so Android keeps Larder awake to hear Google's answer while the browser is in front. */
@@ -434,8 +450,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun checkDrives() = home.value.drive.accounts.filter { it.on }.forEach { a ->
         viewModelScope.launch {
             try {
-                val s = withContext(Dispatchers.IO) { accounts.space(a.id) }
-                home.update { it.copy(drive = it.drive.with(a.id) { d -> d.copy(email = s.email, on = true, space = s, problem = null) }) }
+                val (s, teams) = withContext(Dispatchers.IO) { accounts.space(a.id) to runCatching { accounts.api(a.id).teams().isNotEmpty() }.getOrDefault(a.teams) }
+                home.update { it.copy(drive = it.drive.with(a.id) { d -> d.copy(email = s.email, on = true, space = s, problem = null, teams = teams) }) }
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 val on = withContext(Dispatchers.IO) { accounts.signedIn(a.id) } // a withdrawn sign-in goes back to the sign-in page
                 home.update { it.copy(drive = it.drive.with(a.id) { d -> d.copy(on = on, space = d.space.takeIf { on }, problem = Ops.explain(e)) }) }

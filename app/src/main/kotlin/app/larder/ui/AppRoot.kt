@@ -91,6 +91,7 @@ private class VmActions(private val vm: AppViewModel) : ListActions {
     override fun search(s: SearchState) = vm.searchFor(s)
     override fun goSearch() = vm.open(Place.Search)
     override fun reload() = vm.reload()
+    override fun switchDrive(id: String) = vm.switchDrive(id)
 }
 
 private fun items(n: Int) = "$n item${if (n == 1) "" else "s"}"

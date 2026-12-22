@@ -31,7 +31,9 @@ import app.larder.StorageState
 import app.larder.data.Category
 import app.larder.data.Item
 import app.larder.data.DriveAccount
+import app.larder.data.DriveApi
 import app.larder.data.DriveKeys
+import app.larder.data.DriveRef
 import app.larder.data.DriveSpace
 import app.larder.data.Look
 import app.larder.data.Release
@@ -130,6 +132,22 @@ class ScreensTest {
         draw("home-accounts") { HomeScreen(home.copy(recent = emptyList(), drive = two), HomeActions(drive = { opened += it?.email })) }
         rule.onNodeWithText("someone.longer@workplace.example.co.uk").performScrollTo().performClick()
         assertEquals(listOf<String?>("someone.longer@workplace.example.co.uk"), opened)
+    }
+
+    @Test fun sharedDrives() {
+        val went = mutableListOf<String>()
+        val teams = listOf("Marketing", "Finance").map { Item("drive:2:$it", it, 0, 0, true, drive = DriveRef(it, DriveApi.FOLDER, null, null, "2", it, true)) }
+        val state = two.with("2") { it.copy(teams = true) }
+        draw("shared-drives") { ListScreen(Listing(Place.InDrive("2", DriveApi.TEAMS, "someone.longer@workplace.example.co.uk"), teams, sort = Sort(SortBy.Name, false)), emptySet(), object : ListActions { override fun switchDrive(id: String) { went += id } }, drive = state) }
+        rule.onNodeWithText("Marketing").assertExists(); rule.onNodeWithText("years ago", substring = true).assertDoesNotExist(); rule.onNodeWithContentDescription("New folder").assertDoesNotExist()
+        rule.onNodeWithText("Shared with me").performClick(); assertEquals(listOf(DriveApi.SHARED), went)
+    }
+
+    @Test fun deletingSharedFilesWarns() {
+        val f = Item("drive:2:1", "plan.pdf", 9, 9, drive = DriveRef("1", "application/pdf", null, null, "2", null, true))
+        draw("shared-delete") { ListScreen(Listing(Place.InDrive("2", "root", "Google Drive"), listOf(f)), setOf(f.path), object : ListActions {}, drive = two) }
+        rule.onNodeWithText("Delete").performClick()
+        rule.onNodeWithText("will lose it too", substring = true).assertExists()
     }
 
     @Test fun disconnectingOneAccount() {

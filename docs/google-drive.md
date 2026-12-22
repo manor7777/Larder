@@ -18,6 +18,9 @@ Keep the JSON file private, or delete it once Larder is connected.
 
 For a work or school account, the organisation's administrator may have to allow your project first. If Google says the app is blocked, that's why. An administrator can allow it by its client ID in the Google Admin console, under **Security > Access and data control > API controls**.
 
+## Shared files and shared drives
+Open an account and use the buttons along the top: **My Drive**, **Shared with me**, and **Shared drives** if the account belongs to any. Search covers all of them. What you can change depends on the access you've been given.
+
 ## What it costs
 Nothing for normal use. Google's limits are far above what one person reaches. It has said it plans to [charge for going over them](https://developers.google.com/workspace/drive/api/guides/quotas), which is why Larder uses your own project and why step 1 says to leave billing off.
 

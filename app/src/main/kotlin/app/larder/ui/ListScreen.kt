@@ -44,6 +44,7 @@ import app.larder.Place
 import app.larder.SearchState
 import app.larder.data.Bin
 import app.larder.data.Category
+import app.larder.data.DriveApi
 import app.larder.data.Files
 import app.larder.data.Item
 import app.larder.data.Kind
@@ -76,6 +77,7 @@ interface ListActions {
     fun search(s: SearchState) {}
     fun goSearch() {}
     fun reload() {}
+    fun switchDrive(id: String) {}
 }
 
 private sealed interface Ask {
@@ -103,9 +105,14 @@ fun ListScreen(listing: Listing, picked: Set<String>, on: ListActions, search: S
                 if (place == Place.InBin && !listing.items.isNullOrEmpty()) SquareButton(Icons.Outlined.DeleteForever, "Empty the bin") { ask = Ask.Empty }
                 if (place is Place.InFolder || place is Place.InDrive) {
                     SquareButton(Icons.Outlined.Search, "Search") { on.goSearch() }
-                    SquareButton(Icons.Outlined.CreateNewFolder, "New folder") { ask = Ask.NewFolder }
+                    if (place.takesFiles) SquareButton(Icons.Outlined.CreateNewFolder, "New folder") { ask = Ask.NewFolder }
                 }
             }
+        }
+        if (place is Place.InDrive && place.top && !choosing) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Gutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChoiceChip(place.id == "root", { on.switchDrive("root") }, "My Drive")
+            ChoiceChip(place.id == DriveApi.SHARED, { on.switchDrive(DriveApi.SHARED) }, "Shared with me")
+            if (place.id == DriveApi.TEAMS || drive.accounts.any { it.id == place.account && it.teams }) ChoiceChip(place.id == DriveApi.TEAMS, { on.switchDrive(DriveApi.TEAMS) }, "Shared drives")
         }
         val drives = drive.accounts.filter { it.on }
         if (search != null && drives.isNotEmpty() && !choosing) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Gutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -131,7 +138,7 @@ fun ListScreen(listing: Listing, picked: Set<String>, on: ListActions, search: S
         }
         if (choosing) Actions(place, chosen, favourites, on) { ask = it }
     }
-    ask?.let { a -> Dialogs(a, place, picked.size, on) { ask = null } }
+    ask?.let { a -> Dialogs(a, place, picked.size, chosen.any { it.drive?.shared == true }, on) { ask = null } }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -170,10 +177,8 @@ private fun Items(listing: Listing, items: List<Item>, picked: Set<String>, choo
                         val time = Files.ago(item.added, now())
                         val where = if (item.set > 0 || place == Place.Search && item.drive == null) item.file.parent?.substringAfter("/emulated/0", item.file.parent!!)?.ifEmpty { "/" } else null
                         val size = if (item.isDir || item.size == 0L && item.drive != null) null else Files.size(item.size)
-                        Text(
-                            if (item.binned != null) listOfNotNull(size, "Deleted ${time.replaceFirstChar { it.lowercase() }}").joinToString("  ·  ") else listOfNotNull(size, time, where).joinToString("  ·  "),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        )
+                        val line = if (item.binned != null) listOfNotNull(size, "Deleted ${time.replaceFirstChar { it.lowercase() }}").joinToString("  ·  ") else listOfNotNull(size, time.takeIf { item.added > 0 }, where).joinToString("  ·  ") // shared drives have no date
+                        if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     if (chosen) Tick()
                 }
@@ -296,13 +301,13 @@ internal fun Box2(title: String, onClose: () -> Unit, buttons: @Composable () ->
 internal fun Buttons(content: @Composable () -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 
 @Composable
-private fun Dialogs(ask: Ask, place: Place, count: Int, on: ListActions, close: () -> Unit) {
+private fun Dialogs(ask: Ask, place: Place, count: Int, shared: Boolean, on: ListActions, close: () -> Unit) {
     val things = if (count == 1) "this item" else "$count items"
     when (ask) {
         Ask.Delete -> when {
             place == Place.InBin -> Box2("Delete $things for good?", close, { Buttons { LineButton(close) { Text("Cancel") }; SolidButton({ close(); on.delete(true) }) { Text("Delete") } } }) { Text("This can't be undone.") }
             place is Place.InDrive || place == Place.Search && count > 0 && ask == Ask.Delete && LocalDriveSearch.current ->
-                Box2("Delete $things?", close, { Buttons { LineButton(close) { Text("Cancel") }; SolidButton({ close(); on.delete(false) }) { Text("Delete") } } }) { Text("Google keeps deleted files in Drive's own bin for 30 days.") }
+                Box2("Delete $things?", close, { Buttons { LineButton(close) { Text("Cancel") }; SolidButton({ close(); on.delete(false) }) { Text("Delete") } } }) { Text((if (shared) "Other people can see ${if (count == 1) "this" else "some of these"}, and will lose it too. " else "") + "Google keeps deleted files in Drive's own bin for 30 days.") }
             else -> Box2("Delete $things?", close, { Buttons { LineButton({ close(); on.delete(true) }) { Text("Delete for good") }; SolidButton({ close(); on.delete(false) }) { Text("Move to bin") } } }) {
                 Text("The bin keeps files for ${Bin.DAYS} days. They still take up space until then.")
             }

@@ -4,6 +4,8 @@ import android.app.AppOpsManager
 import android.os.Looper
 import android.os.Process
 import androidx.lifecycle.ViewModelProvider
+import app.larder.data.DriveApi
+import app.larder.data.Item
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,6 +32,12 @@ class StartTest {
             assertEquals(allowed, vm.allowed.value)
             vm.open(Place.Settings)
             shadowOf(Looper.getMainLooper()).idle()
+            vm.back()
+            vm.open(Place.InDrive("", "root", "Google Drive"))
+            vm.switchDrive(DriveApi.TEAMS)
+            assertEquals(listOf(DriveApi.TEAMS), vm.stack.value.map { (it.place as Place.InDrive).id }) // Back still leaves the account
+            vm.toggle(Item("drive::T", "Team", 0, 0, true)); assertEquals(emptySet<String>(), vm.picked.value)
+            vm.back(); assertEquals(0, vm.stack.value.size)
             c.pause().resume()
         }
     }

@@ -23,6 +23,7 @@ data class DriveSpace(val email: String, val used: Long, val total: Long?)
 class DriveApi(private val http: OkHttpClient, private val token: suspend (refused: String?) -> String, base: String = "https://www.googleapis.com/", private val account: String = "") {
     private val files = "${base}drive/v3/files".toHttpUrl()
     private val about = "${base}drive/v3/about".toHttpUrl()
+    private val teams = "${base}drive/v3/drives".toHttpUrl()
     private val uploads = "${base}upload/drive/v3/files".toHttpUrl()
     private val json = "application/json; charset=utf-8".toMediaType()
 
@@ -58,17 +59,22 @@ class DriveApi(private val http: OkHttpClient, private val token: suspend (refus
     private fun item(o: JSONObject): Item {
         val mime = o.getString("mimeType")
         val at = runCatching { Instant.parse(o.getString("modifiedTime")).epochSecond }.getOrDefault(0)
+        val team = o.optString("driveId").ifEmpty { null }
         return Item(
             "drive:$account:${o.getString("id")}", o.getString("name"), o.optString("size").toLongOrNull() ?: 0, at, mime == FOLDER,
-            drive = DriveRef(o.getString("id"), mime, o.optJSONArray("parents")?.optString(0), o.optString("webViewLink").ifEmpty { null }, account),
+            drive = DriveRef(o.getString("id"), mime, o.optJSONArray("parents")?.optString(0), o.optString("webViewLink").ifEmpty { null }, account, team, team != null || o.optBoolean("shared")),
+            added = runCatching { Instant.parse(o.getString("sharedWithMeTime")).epochSecond }.getOrDefault(at),
         )
     }
 
-    private suspend fun query(q: String, max: Int = Int.MAX_VALUE): List<Item> {
+    /** Looks in [corpora]: "user" (My Drive and what's shared with you), "allDrives", or "drive" with the [team] it means. */
+    private suspend fun query(q: String, max: Int = Int.MAX_VALUE, corpora: String = "user", team: String? = null): List<Item> {
         val out = ArrayList<Item>()
         var page: String? = null
         do {
             val u = files.newBuilder().addQueryParameter("q", q).addQueryParameter("pageSize", "1000").addQueryParameter("fields", "nextPageToken,files($FIELDS)")
+                .addQueryParameter("corpora", corpora).addQueryParameter("includeItemsFromAllDrives", "true").all()
+            team?.let { u.addQueryParameter("driveId", it) }
             page?.let { u.addQueryParameter("pageToken", it) }
             val o = ask(u.build())
             val a: JSONArray = o.getJSONArray("files")
@@ -80,8 +86,28 @@ class DriveApi(private val http: OkHttpClient, private val token: suspend (refus
 
     private fun quote(s: String) = "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
-    suspend fun list(folder: String) = query("${quote(folder)} in parents and trashed = false")
-    suspend fun search(text: String) = query("name contains ${quote(text)} and trashed = false", 500)
+    /** What's in a folder. [team] is the shared drive it belongs to, if any. */
+    suspend fun list(folder: String, team: String? = null): List<Item> = when (folder) {
+        SHARED -> query("sharedWithMe = true and trashed = false")
+        TEAMS -> teams()
+        else -> query("${quote(folder)} in parents and trashed = false", corpora = if (team != null) "drive" else "user", team = team)
+    }
+    suspend fun search(text: String) = query("name contains ${quote(text)} and trashed = false", 500, "allDrives")
+
+    /** The shared drives this account belongs to, as folders. */
+    suspend fun teams(): List<Item> {
+        val out = ArrayList<Item>()
+        var page: String? = null
+        do {
+            val u = teams.newBuilder().addQueryParameter("pageSize", "100").addQueryParameter("fields", "nextPageToken,drives(id,name)")
+            page?.let { u.addQueryParameter("pageToken", it) }
+            val o = ask(u.build())
+            val a = o.getJSONArray("drives")
+            for (i in 0 until a.length()) a.getJSONObject(i).let { val id = it.getString("id"); out += Item("drive:$account:$id", it.getString("name"), 0, 0, true, drive = DriveRef(id, FOLDER, null, null, account, id, true)) }
+            page = o.optString("nextPageToken").ifEmpty { null }
+        } while (page != null)
+        return out
+    }
 
     suspend fun space(): DriveSpace {
         val o = ask(about.newBuilder().addQueryParameter("fields", "user(emailAddress),storageQuota(limit,usage)").build())
@@ -89,11 +115,13 @@ class DriveApi(private val http: OkHttpClient, private val token: suspend (refus
         return DriveSpace(o.getJSONObject("user").optString("emailAddress"), q.optString("usage").toLongOrNull() ?: 0, q.optString("limit").toLongOrNull())
     }
 
-    private fun one(id: String) = files.newBuilder().addPathSegment(id)
+    /** Without this, Google pretends that anything in a shared drive doesn't exist. */
+    private fun HttpUrl.Builder.all() = addQueryParameter("supportsAllDrives", "true")
+    private fun one(id: String) = files.newBuilder().addPathSegment(id).all()
     private fun HttpUrl.Builder.fields() = addQueryParameter("fields", FIELDS)
 
     suspend fun newFolder(parent: String, name: String): Item =
-        item(ask(files.newBuilder().fields().build(), "POST", JSONObject().put("name", name).put("mimeType", FOLDER).put("parents", JSONArray().put(parent)), retry = false))
+        item(ask(files.newBuilder().all().fields().build(), "POST", JSONObject().put("name", name).put("mimeType", FOLDER).put("parents", JSONArray().put(parent)), retry = false))
 
     suspend fun rename(id: String, name: String): Item = item(ask(one(id).fields().build(), "PATCH", JSONObject().put("name", name)))
 
@@ -109,7 +137,7 @@ class DriveApi(private val http: OkHttpClient, private val token: suspend (refus
 
     suspend fun copy(item: Item, to: String) {
         if (!item.isDir) { ask(one(item.drive!!.id).addPathSegment("copy").build(), "POST", JSONObject().put("name", item.name).put("parents", JSONArray().put(to)), retry = false); return }
-        val inside = list(item.drive!!.id) // read first, or copying a folder into itself would never end
+        val inside = list(item.drive!!.id, item.drive.team) // read first, or copying a folder into itself would never end
         val made = newFolder(to, item.name)
         inside.forEach { copy(it, made.drive!!.id) }
     }
@@ -128,7 +156,7 @@ class DriveApi(private val http: OkHttpClient, private val token: suspend (refus
         }
         val type = mime(f) ?: "application/octet-stream"
         val meta = JSONObject().put("name", f.name).put("parents", JSONArray().put(parent)).put("modifiedTime", Instant.ofEpochMilli(f.lastModified()).toString())
-        val session = call { url(uploads.newBuilder().addQueryParameter("uploadType", "resumable").build()).header("X-Upload-Content-Type", type).post(meta.toString().toRequestBody(json)) }
+        val session = call { url(uploads.newBuilder().all().addQueryParameter("uploadType", "resumable").build()).header("X-Upload-Content-Type", type).post(meta.toString().toRequestBody(json)) }
             .use { it.header("Location") } ?: throw OpFailed("Google Drive didn't accept the upload")
         val body = object : RequestBody() {
             override fun contentType() = type.toMediaTypeOrNull()
@@ -143,7 +171,7 @@ class DriveApi(private val http: OkHttpClient, private val token: suspend (refus
     suspend fun download(item: Item, dir: File, tick: Tick = Tick.None): File {
         val ref = item.drive!!
         if (item.isDir) {
-            val inside = list(ref.id)
+            val inside = list(ref.id, ref.team)
             val made = Ops.freeName(dir, safe(item.name), true)
             if (!made.mkdirs()) throw OpFailed("Android won't allow a new folder here")
             try { inside.forEach { download(it, made, tick) } } catch (e: Throwable) { made.deleteRecursively(); throw e }
@@ -151,7 +179,7 @@ class DriveApi(private val http: OkHttpClient, private val token: suspend (refus
         }
         val export = EXPORTS[ref.mime]
         if (export == null && ref.mime.startsWith("application/vnd.google-apps")) throw OpFailed("\"${item.name}\" only exists on the web, so it can't be downloaded")
-        val url = if (export != null) one(ref.id).addPathSegment("export").addQueryParameter("mimeType", export.first).build() else one(ref.id).addQueryParameter("alt", "media").build()
+        val url = if (export != null) files.newBuilder().addPathSegment(ref.id).addPathSegment("export").addQueryParameter("mimeType", export.first).build() else one(ref.id).addQueryParameter("alt", "media").build()
         val target = Ops.freeName(dir, safe(item.name) + (export?.second.orEmpty()))
         try {
             call { url(url) }.use { r -> FileOutputStream(target).use { o -> Ops.pump(r.body!!.byteStream(), o, tick) } }
@@ -164,8 +192,11 @@ class DriveApi(private val http: OkHttpClient, private val token: suspend (refus
     private fun safe(name: String) = name.map { if (it in "/\\:*?\"<>|" || it < ' ') '_' else it }.joinToString("").trim().ifEmpty { "file" }.let { if (it == "." || it == "..") "_" else it }
 
     companion object {
+        /** Not real folders: what others have shared with you, and the list of shared drives. */
+        const val SHARED = "shared-with-me"
+        const val TEAMS = "shared-drives"
         const val FOLDER = "application/vnd.google-apps.folder"
-        private const val FIELDS = "id,name,mimeType,size,modifiedTime,parents,webViewLink"
+        private const val FIELDS = "id,name,mimeType,size,modifiedTime,parents,webViewLink,driveId,shared,sharedWithMeTime"
         private const val OFFICE = "application/vnd.openxmlformats-officedocument"
         private val EXPORTS = mapOf(
             "application/vnd.google-apps.document" to ("$OFFICE.wordprocessingml.document" to ".docx"),

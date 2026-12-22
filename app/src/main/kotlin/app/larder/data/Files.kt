@@ -3,8 +3,8 @@ package app.larder.data
 import java.io.File
 import java.util.Locale
 
-/** Where a Drive file lives, and in which [account]. [mime] matters because Google's own documents have no extension and can't be downloaded as they are. */
-data class DriveRef(val id: String, val mime: String, val parent: String?, val link: String?, val account: String = "")
+/** Where a Drive file lives, and in which [account]. [team] is the shared drive it's in, if any, and [shared] is true when others can see it. [mime] matters because Google's own documents have no extension and can't be downloaded as they are. */
+data class DriveRef(val id: String, val mime: String, val parent: String?, val link: String?, val account: String = "", val team: String? = null, val shared: Boolean = false)
 
 /** Where a file in the recycle bin came from. [entry] is its own folder in the bin. */
 data class Binned(val original: String, val deletedAt: Long, val entry: String)

@@ -34,6 +34,28 @@ class DriveApiTest {
         assertEquals("two", server.takeRequest().requestUrl!!.queryParameter("pageToken"))
     }
 
+    @Test fun sharedDrivesAndSharedWithMe() = runBlocking {
+        reply("""{"nextPageToken":"n","drives":[{"id":"T1","name":"Team"}]}"""); reply("""{"drives":[{"id":"T2","name":"Sales"}]}""")
+        val teams = api.list(DriveApi.TEAMS)
+        assertEquals(listOf("Team" to "T1", "Sales" to "T2"), teams.map { it.name to it.drive!!.team }); assertTrue(teams.all { it.isDir })
+        repeat(2) { assertEquals("/drive/v3/drives", server.takeRequest().requestUrl!!.encodedPath) }
+
+        reply("""{"files":[{"id":"f","name":"Plans","mimeType":"${DriveApi.FOLDER}","driveId":"T1","parents":["T1"]}]}""")
+        val inside = api.list("T1", "T1").single()
+        val u = server.takeRequest().requestUrl!!
+        assertEquals(listOf("drive", "T1", "true", "true"), listOf("corpora", "driveId", "includeItemsFromAllDrives", "supportsAllDrives").map(u::queryParameter))
+        assertEquals("T1", inside.drive!!.team); assertTrue(inside.drive!!.shared) // so opening it stays in that drive
+
+        reply("""{"files":[{"id":"s","name":"a.txt","mimeType":"text/plain","shared":true,"modifiedTime":"2026-01-01T00:00:00Z","sharedWithMeTime":"2026-12-01T00:00:00Z"}]}""")
+        val given = api.list(DriveApi.SHARED).single()
+        assertEquals("sharedWithMe = true and trashed = false", server.takeRequest().requestUrl!!.queryParameter("q")); assertTrue(given.added > given.modified)
+
+        // Changes have to say they know about shared drives, or Google answers that the file doesn't exist.
+        reply(file("s", "b.txt")); api.rename("s", "b.txt"); reply("{}"); api.trash("s"); reply("{}"); api.move(DriveRef("s", "text/plain", "T1", null), "root")
+        reply(file("n", "New")); api.newFolder("T1", "New"); reply("data"); api.download(given, tmp.root)
+        repeat(5) { assertEquals("true", server.takeRequest().requestUrl!!.queryParameter("supportsAllDrives")) }
+    }
+
     @Test fun searchEscapesQuotes() = runBlocking {
         reply("""{"files":[]}"""); api.search("Norman's \\ list")
         assertEquals("name contains 'Norman\\'s \\\\ list' and trashed = false", server.takeRequest().requestUrl!!.queryParameter("q"))
