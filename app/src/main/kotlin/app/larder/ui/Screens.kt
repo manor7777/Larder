@@ -30,10 +30,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.larder.DriveState
 import app.larder.HomeState
 import app.larder.Place
 import app.larder.data.Category
+import app.larder.data.DriveAccount
 import app.larder.data.Files
 import app.larder.data.Item
 import app.larder.data.Kind
@@ -79,7 +79,7 @@ fun AccessScreen(onAllow: () -> Unit) {
 }
 
 /** What Home can do. */
-class HomeActions(val go: (Place) -> Unit = {}, val open: (Item) -> Unit = {}, val pick: (Item) -> Unit = {}, val drive: () -> Unit = {}, val update: () -> Unit = {})
+class HomeActions(val go: (Place) -> Unit = {}, val open: (Item) -> Unit = {}, val pick: (Item) -> Unit = {}, val drive: (DriveAccount?) -> Unit = {}, val update: () -> Unit = {})
 
 @Composable
 fun HomeScreen(state: HomeState, on: HomeActions) {
@@ -136,7 +136,8 @@ fun HomeScreen(state: HomeState, on: HomeActions) {
         Heading("Storage")
         Column(Modifier.padding(horizontal = Gutter), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             state.volumes.forEach { v -> VolumeCard(v.name, if (v.internal) Icons.Outlined.PhoneAndroid else Icons.Outlined.SdCard, "${Files.size(v.used)} / ${Files.size(v.total)}", v.used, v.total) { on.go(Place.InFolder(v.path, v.name)) } }
-            DriveCard(state.drive, on.drive)
+            if (state.drive.accounts.isEmpty()) VolumeCard("Google Drive", Icons.Outlined.Cloud, if (state.drive.ready) "Not signed in" else "Not set up", 0, 0) { on.drive(null) }
+            state.drive.accounts.forEach { a -> DriveCard(state.drive.title(a), a) { on.drive(a) } }
         }
 
         if (state.favourites.isNotEmpty()) {
@@ -175,15 +176,15 @@ internal fun LineRow(icon: ImageVector?, text: String, note: String? = null, onC
 }
 
 @Composable
-private fun DriveCard(d: DriveState, onClick: () -> Unit) {
+private fun DriveCard(name: String, d: DriveAccount, onClick: () -> Unit) {
     val note = when {
         d.problem != null -> d.problem
-        !d.on -> if (d.ready) "Not signed in" else "Not set up"
+        !d.on -> "Not signed in"
         d.space == null -> ""
         d.space.total == null -> "${Files.size(d.space.used)} used"
         else -> "${Files.size(d.space.used)} / ${Files.size(d.space.total)}"
     }
-    VolumeCard("Google Drive", Icons.Outlined.Cloud, note, d.space?.used ?: 0, d.space?.total ?: 0, below = d.problem != null, onClick = onClick)
+    VolumeCard(name, Icons.Outlined.Cloud, note, d.space?.used ?: 0, d.space?.total ?: 0, below = d.problem != null || name == d.email, onClick = onClick)
 }
 
 private val TileSize = 112.dp

@@ -13,6 +13,11 @@ Google only lets an app into Drive through a Google Cloud project. Larder doesn'
 
 Keep the JSON file private, or delete it once Larder is connected.
 
+## More than one account
+**Settings > Add another account**, then choose the account when Google asks. It uses the keys you've already saved, so there's nothing new to set up. Each account gets its own card on Home and its own button in Search, and you can copy files between them.
+
+For a work or school account, the organisation's administrator may have to allow your project first. If Google says the app is blocked, that's why. An administrator can allow it by its client ID in the Google Admin console, under **Security > Access and data control > API controls**.
+
 ## What it costs
 Nothing for normal use. Google's limits are far above what one person reaches. It has said it plans to [charge for going over them](https://developers.google.com/workspace/drive/api/guides/quotas), which is why Larder uses your own project and why step 1 says to leave billing off.
 
@@ -22,4 +27,4 @@ Nothing for normal use. Google's limits are far above what one person reaches. I
 - **The browser can't open the last page:** go back to Larder and check it still says *Waiting for Google*. It waits five minutes. Try again if not.
 
 ## Removing access
-**Settings > Disconnect** signs out and keeps your keys. **Remove these keys** on the sign-in page forgets those too. You can also remove Larder from [your Google account's connections](https://myaccount.google.com/connections), or delete the project.
+**Settings > Disconnect** signs that account out and keeps your keys. **Remove these keys** on the sign-in page forgets those and every account. You can also remove Larder from [your Google account's connections](https://myaccount.google.com/connections), or delete the project.

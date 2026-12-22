@@ -1,5 +1,8 @@
 package app.larder.ui
 
+import app.larder.DriveState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -85,7 +88,7 @@ private sealed interface Ask {
 }
 
 @Composable
-fun ListScreen(listing: Listing, picked: Set<String>, on: ListActions, search: SearchState? = null, driveOn: Boolean = false, favourites: List<String> = emptyList()) {
+fun ListScreen(listing: Listing, picked: Set<String>, on: ListActions, search: SearchState? = null, drive: DriveState = DriveState(), favourites: List<String> = emptyList()) {
     var ask by remember { mutableStateOf<Ask?>(null) }
     val place = listing.place
     val choosing = picked.isNotEmpty()
@@ -104,9 +107,10 @@ fun ListScreen(listing: Listing, picked: Set<String>, on: ListActions, search: S
                 }
             }
         }
-        if (search != null && driveOn && !choosing) Row(Modifier.padding(horizontal = Gutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChoiceChip(!search.onDrive, { on.search(search.copy(onDrive = false)) }, "This phone")
-            ChoiceChip(search.onDrive, { on.search(search.copy(onDrive = true)) }, "Google Drive")
+        val drives = drive.accounts.filter { it.on }
+        if (search != null && drives.isNotEmpty() && !choosing) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Gutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChoiceChip(!search.onDrive, { on.search(search.copy(account = null)) }, "This phone")
+            drives.forEach { a -> ChoiceChip(search.account == a.id, { on.search(search.copy(account = a.id)) }, drive.title(a)) }
         }
         Box(Modifier.weight(1f)) {
             val items = listing.items

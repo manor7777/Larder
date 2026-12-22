@@ -46,24 +46,28 @@ interface Vault {
 }
 
 /**
- * Signs in to Google Drive in the browser with the owner's own keys. Google sends the answer to a one-off address on this phone that only
+ * Signs one [account] in to Google Drive in the browser with the owner's own keys. Google sends the answer to a one-off address on this phone that only
  * Larder is listening to, and it's worthless to anyone without the code Larder made up for it (PKCE).
  */
 class DriveAuth(
     private val http: OkHttpClient, private val vault: Vault, private val consent: String = "https://accounts.google.com/o/oauth2/v2/auth",
     private val tokens: String = "https://oauth2.googleapis.com/token", private val revoke: String = "https://oauth2.googleapis.com/revoke",
-    private val clock: () -> Long = System::currentTimeMillis,
+    private val account: String = "", private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    private val mine = "driveRefresh$account"
     private val lock = Mutex()
     private var access: String? = null
     private var until = 0L
 
     val keys: DriveKeys? get() = vault["driveId"]?.let { id -> vault["driveSecret"]?.let { DriveKeys(id, it) } }
-    val signedIn: Boolean get() = keys != null && vault["driveRefresh"] != null
+    val signedIn: Boolean get() = keys != null && vault[mine] != null
 
     fun save(k: DriveKeys) { signOut(); vault["driveId"] = k.id.trim(); vault["driveSecret"] = k.secret.trim() }
     fun forget() { signOut(); vault["driveId"] = null; vault["driveSecret"] = null }
-    private fun signOut() { vault["driveRefresh"] = null; access = null }
+    fun signOut() { vault[mine] = null; access = null }
+
+    /** Gives this sign-in to [other], replacing the one it had. */
+    fun handTo(other: DriveAuth) { other.signOut(); vault[other.mine] = vault[mine]; signOut() }
 
     /** Opens Google's page with [browse] and waits up to [wait] ms for the answer. Cancelling stops it. */
     suspend fun signIn(wait: Long = 5 * 60_000, browse: (String) -> Unit) {
@@ -77,13 +81,13 @@ class DriveAuth(
             browse(
                 consent.toHttpUrl().newBuilder().addQueryParameter("client_id", k.id).addQueryParameter("redirect_uri", redirect).addQueryParameter("response_type", "code")
                     .addQueryParameter("scope", SCOPE).addQueryParameter("code_challenge", challenge).addQueryParameter("code_challenge_method", "S256")
-                    .addQueryParameter("state", state).addQueryParameter("access_type", "offline").addQueryParameter("prompt", "consent").build().toString(),
+                    .addQueryParameter("state", state).addQueryParameter("access_type", "offline").addQueryParameter("prompt", "select_account consent").build().toString(),
             )
             code = answer(server, state, clock() + wait)
         }
         val o = post(FormBody.Builder().add("client_id", k.id).add("client_secret", k.secret).add("code", code).add("code_verifier", verifier).add("grant_type", "authorization_code").add("redirect_uri", redirect).build())
         if (SCOPE !in o.optString("scope").split(' ')) throw OpFailed("Google left out access to Drive. Try again and tick its box")
-        vault["driveRefresh"] = o.optString("refresh_token").ifEmpty { throw OpFailed("Google didn't give Larder lasting access. Try again") }
+        vault[mine] = o.optString("refresh_token").ifEmpty { throw OpFailed("Google didn't give Larder lasting access. Try again") }
         keep(o)
     }
 
@@ -118,7 +122,7 @@ class DriveAuth(
     suspend fun token(refused: String? = null): String = lock.withLock {
         access?.takeIf { it != refused && clock() < until }?.let { return it }
         val k = keys
-        val refresh = vault["driveRefresh"]
+        val refresh = vault[mine]
         if (k == null || refresh == null) throw OpFailed("Sign in to Google Drive again")
         keep(post(FormBody.Builder().add("client_id", k.id).add("client_secret", k.secret).add("refresh_token", refresh).add("grant_type", "refresh_token").build()))
     }
@@ -141,7 +145,7 @@ class DriveAuth(
 
     /** Asks Google to forget this sign-in, and forgets it here even if Google can't be reached. The keys stay. */
     fun disconnect() {
-        val t = vault["driveRefresh"]
+        val t = vault[mine]
         signOut()
         if (t != null) runCatching { http.newCall(Request.Builder().url(revoke).post(FormBody.Builder().add("token", t).build()).build()).execute().close() }
     }

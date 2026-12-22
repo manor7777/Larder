@@ -41,6 +41,7 @@ import app.larder.R
 import app.larder.StorageState
 import app.larder.data.Files
 import app.larder.data.Look
+import app.larder.data.DriveAccount
 import app.larder.data.DriveKeys
 import app.larder.data.OpFailed
 import app.larder.data.Release
@@ -89,7 +90,7 @@ fun StorageScreen(s: StorageState, go: (Place) -> Unit, back: () -> Unit) = Page
 @Composable
 fun SettingsScreen(
     look: Look, setLook: (Look) -> Unit, hidden: Boolean, setHidden: (Boolean) -> Unit, quiet: List<String>, unquiet: (String) -> Unit,
-    drive: DriveState, onDrive: () -> Unit, offDrive: () -> Unit, version: String,
+    drive: DriveState, onDrive: (DriveAccount?) -> Unit, addDrive: () -> Unit, offDrive: (DriveAccount) -> Unit, version: String,
     update: Release?, checking: Boolean, autoUpdate: Boolean, setAutoUpdate: (Boolean) -> Unit, onCheck: () -> Unit, onUpdate: () -> Unit, egg: () -> Unit, back: () -> Unit,
 ) = Page("Settings", back) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -133,11 +134,19 @@ fun SettingsScreen(
     }
     Heading("Google Drive")
     Group {
-        if (drive.on) {
-            LineRow(Icons.Outlined.Cloud, drive.space?.email ?: "Connected", null, null)
-            if (drive.problem != null) Text(drive.problem, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), color = muted)
-            Rule(); LineRow(Icons.Outlined.CloudOff, "Disconnect", onClick = offDrive)
-        } else LineRow(Icons.Outlined.Cloud, if (drive.ready) "Sign in" else "Set up", null, onDrive)
+        drive.accounts.forEach { a ->
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(a.email ?: "Google Drive", style = MaterialTheme.typography.bodyLarge)
+                    if (a.problem != null || !a.on) Text(a.problem ?: "Not signed in", color = muted, style = MaterialTheme.typography.bodySmall)
+                }
+                if (!a.on) TextButton({ onDrive(a) }) { Text("Sign in") }
+                TextButton({ offDrive(a) }, Modifier.semantics { contentDescription = "Disconnect ${a.email ?: "Google Drive"}" }) { Text("Disconnect") }
+            }
+            Rule()
+        }
+        if (drive.accounts.isEmpty()) LineRow(Icons.Outlined.Cloud, if (drive.ready) "Sign in" else "Set up", null) { onDrive(null) }
+        else LineRow(Icons.Outlined.Add, "Add another account", null, addDrive)
     }
     Heading("Updates")
     Group {
@@ -174,12 +183,11 @@ fun DriveSetupScreen(savedId: String?, drive: DriveState, save: (DriveKeys) -> U
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.padding(horizontal = Gutter, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (savedId != null) {
-            Text("Your keys are saved. Sign in to let Larder use your Drive.", style = MaterialTheme.typography.titleMedium)
+            Text(if (drive.accounts.isEmpty()) "Your keys are saved. Sign in to let Larder use your Drive." else "Choose the account you want when Google asks. It uses the keys you've already saved.", style = MaterialTheme.typography.titleMedium)
             Text(savedId, color = muted, style = MaterialTheme.typography.bodySmall)
             Text("Google opens in your browser and warns that it hasn't checked this app. That's expected, because the project is your own: choose Advanced, then Go to Larder.", color = muted)
-            if (drive.problem != null) Text(drive.problem, color = MaterialTheme.colorScheme.primary)
             SolidButton(signIn) { Text("Sign in with Google") }
-            LineButton(forget) { Text("Remove these keys") }
+            LineButton(forget) { Text(if (drive.accounts.isEmpty()) "Remove these keys" else "Remove these keys and every account") }
         } else {
             Text("Larder uses your own Google project, so nobody else's use counts against you, or yours against them.", style = MaterialTheme.typography.titleMedium)
             Text("The guide shows how to make one. At the end Google offers a file to download: paste its contents here, or paste the ID and secret one at a time.", color = muted)

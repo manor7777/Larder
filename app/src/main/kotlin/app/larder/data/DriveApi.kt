@@ -20,7 +20,7 @@ import java.time.Instant
 data class DriveSpace(val email: String, val used: Long, val total: Long?)
 
 /** Google Drive's web API. [token] gives an access token; asked with the token that was just refused, it gives a new one. Blocking calls: use off the main thread. */
-class DriveApi(private val http: OkHttpClient, private val token: suspend (refused: String?) -> String, base: String = "https://www.googleapis.com/") {
+class DriveApi(private val http: OkHttpClient, private val token: suspend (refused: String?) -> String, base: String = "https://www.googleapis.com/", private val account: String = "") {
     private val files = "${base}drive/v3/files".toHttpUrl()
     private val about = "${base}drive/v3/about".toHttpUrl()
     private val uploads = "${base}upload/drive/v3/files".toHttpUrl()
@@ -59,8 +59,8 @@ class DriveApi(private val http: OkHttpClient, private val token: suspend (refus
         val mime = o.getString("mimeType")
         val at = runCatching { Instant.parse(o.getString("modifiedTime")).epochSecond }.getOrDefault(0)
         return Item(
-            "drive:${o.getString("id")}", o.getString("name"), o.optString("size").toLongOrNull() ?: 0, at, mime == FOLDER,
-            drive = DriveRef(o.getString("id"), mime, o.optJSONArray("parents")?.optString(0), o.optString("webViewLink").ifEmpty { null }),
+            "drive:$account:${o.getString("id")}", o.getString("name"), o.optString("size").toLongOrNull() ?: 0, at, mime == FOLDER,
+            drive = DriveRef(o.getString("id"), mime, o.optJSONArray("parents")?.optString(0), o.optString("webViewLink").ifEmpty { null }, account),
         )
     }
 

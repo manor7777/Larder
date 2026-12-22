@@ -32,7 +32,7 @@ sealed interface Place {
     val key: String
     data class InCategory(val category: Category) : Place { override val title get() = category.title; override val key get() = category.name }
     data class InFolder(val path: String, override val title: String) : Place { override val key get() = "folder" }
-    data class InDrive(val id: String, override val title: String) : Place { override val key get() = "drive" }
+    data class InDrive(val account: String, val id: String, override val title: String) : Place { override val key get() = "drive" }
     data object Recent : Place { override val title = "Recent files"; override val key = "recent" }
     data object Search : Place { override val title = "Search"; override val key = "search" }
     data object InBin : Place { override val title = "Recycle bin"; override val key = "bin" }
@@ -50,8 +50,12 @@ sealed interface Place {
 /** [items] is null while loading. [problem] says why there is nothing to show. */
 data class Listing(val place: Place, val items: List<Item>? = null, val problem: String? = null, val sort: Sort = Sort(SortBy.Date, true), val grid: Boolean = false)
 
-/** [ready] once keys are saved, [on] once signed in. */
-data class DriveState(val ready: Boolean = false, val on: Boolean = false, val space: DriveSpace? = null, val problem: String? = null)
+/** [ready] once keys are saved. */
+data class DriveState(val ready: Boolean = false, val accounts: List<DriveAccount> = emptyList()) {
+    /** Told apart by address once there are several. */
+    fun title(a: DriveAccount) = if (accounts.size > 1) a.email ?: "Google Drive" else "Google Drive"
+    fun with(id: String, change: (DriveAccount) -> DriveAccount) = copy(accounts = accounts.map { if (it.id == id) change(it) else it })
+}
 
 data class HomeState(
     val recent: List<Item>? = null, val seenUpTo: Long = Long.MAX_VALUE, val volumes: List<Volume> = emptyList(),
@@ -63,7 +67,8 @@ data class HomeState(
 data class Slice(val label: String, val bytes: Long, val place: Place?)
 data class StorageState(val total: Long = 0, val used: Long = 0, val slices: List<Slice>? = null)
 data class Clip(val items: List<Item>, val move: Boolean)
-data class SearchState(val text: String = "", val onDrive: Boolean = false)
+/** [account] is the Google account being searched, or null for this phone. */
+data class SearchState(val text: String = "", val account: String? = null) { val onDrive get() = account != null }
 
 /** Things only the activity can do. */
 sealed interface Event {
@@ -79,8 +84,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val jobs = (app as LarderApp).jobs
     private val bin = Bin(library::roots)
     private val http = OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS).build()
-    private val auth = DriveAuth(http, KeyVault(app))
-    private val drive = DriveApi(http, { auth.token(it) })
+    private val accounts = DriveAccounts(http, KeyVault(app))
+    private fun drive(i: Item) = accounts.api(i.drive!!.account)
     private val cache = File(app.cacheDir, "drive")
 
     val allowed = MutableStateFlow(false)
@@ -108,9 +113,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.lastOpened = now
         app.contentResolver.registerContentObserver(library.uri, true, observer)
         viewModelScope.launch {
-            val (ready, on) = withContext(Dispatchers.IO) { (auth.keys != null) to auth.signedIn } // unlocking the keys takes a moment
-            home.update { it.copy(drive = DriveState(ready, on)) }
-            if (on) checkDrive()
+            showAccounts()
+            checkDrives()
         }
         if (prefs.checkUpdates.value && now - prefs.lastUpdateCheck > 86_400) checkForUpdate(quietly = true)
     }
@@ -153,7 +157,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun open(place: Place) {
         picked.value = emptySet()
-        if (place == Place.Search) search.value = SearchState(onDrive = stack.value.lastOrNull()?.place is Place.InDrive)
+        if (place == Place.Search) search.value = SearchState(account = (stack.value.lastOrNull()?.place as? Place.InDrive)?.account)
         stack.update { it + blank(place) }
         viewModelScope.launch { load(place) }
     }
@@ -168,7 +172,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val d = item.drive
         when {
             item.binned != null -> toggle(item)
-            d != null && item.isDir -> open(Place.InDrive(d.id, item.name))
+            d != null && item.isDir -> open(Place.InDrive(d.account, d.id, item.name))
             item.isDir -> open(Place.InFolder(item.path, item.name))
             d == null -> _events.trySend(Event.Open(item))
             d.mime.startsWith("application/vnd.google-apps") && d.link != null -> _events.trySend(Event.Web(d.link))
@@ -181,7 +185,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val got = Collections.synchronizedList(ArrayList<File>())
         jobs.start("Downloading", "Downloaded", items, after = { failed -> if (failed.isEmpty() && got.size == items.size) then(got.toList()) }) { i, tick ->
             val dir = File(cache, "${System.nanoTime()}").apply { mkdirs() }
-            got += drive.download(i, dir, tick)
+            got += drive(i).download(i, dir, tick)
         }
     }
 
@@ -200,9 +204,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val items = when (place) {
                     is Place.InCategory -> library.category(place.category)
                     is Place.InFolder -> Files.list(File(place.path), prefs.showHidden.value)?.filter { it.name != Bin.FOLDER } ?: throw OpFailed("Android doesn't let any app look in this folder.")
-                    is Place.InDrive -> drive.list(place.id)
+                    is Place.InDrive -> accounts.api(place.account).list(place.id)
                     Place.Recent -> library.recent(300, prefs.quiet.value)
-                    Place.Search -> search.value.let { s -> if (s.text.isBlank()) emptyList() else if (s.onDrive) drive.search(s.text.trim()) else library.search(s.text.trim()) }
+                    Place.Search -> search.value.let { s -> if (s.text.isBlank()) emptyList() else if (s.account != null) accounts.api(s.account).search(s.text.trim()) else library.search(s.text.trim()) }
                     Place.InBin -> bin.list()
                     Place.Large -> library.large()
                     // Reading every file again after each change would take too long, so only drop what has gone.
@@ -266,7 +270,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun settle() = withContext(Dispatchers.Main) {
         stack.value.lastOrNull()?.let { load(it.place) }
         refresh()
-        if (home.value.drive.on) checkDrive()
+        checkDrives()
     }
 
     private fun moved(from: Item, to: String?) { if (from.drive == null) prefs.setFavourites(Prefs.moved(prefs.favourites.value, from.path, to)) }
@@ -275,7 +279,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val items = take()
         if (items.isEmpty()) return
         when {
-            items[0].drive != null -> jobs.start("Deleting", "Moved to Drive's bin:", items, after = { settle() }) { i, _ -> drive.trash(i.drive!!.id) }
+            items[0].drive != null -> jobs.start("Deleting", "Moved to Drive's bin:", items, after = { settle() }) { i, _ -> drive(i).trash(i.drive!!.id) }
             items[0].binned != null -> jobs.start("Deleting", "Deleted", items, after = { settle() }) { i, t -> bin.purge(i, t) }
             forever -> jobs.start("Deleting", "Deleted", items, after = { settle() }) { i, t -> Ops.delete(i.file, t); moved(i, null) }
             else -> {
@@ -297,24 +301,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val c = clip.value ?: return
         val to = stack.value.lastOrNull()?.place ?: return
         clip.value = null
-        jobs.start(if (c.move) "Moving" else "Copying", if (c.move) "Moved" else "Copied", c.items, size = { if (it.drive == null) Ops.sizeOf(it.file) else it.size }, after = { settle() }) { i, tick ->
+        jobs.start(if (c.move) "Moving" else "Copying", if (c.move) "Moved" else "Copied", c.items, size = { if (it.drive == null) Ops.sizeOf(it.file) else if (to is Place.InDrive && to.account != it.drive.account) it.size * 2 else it.size }, after = { settle() }) { i, tick ->
             when (to) {
                 is Place.InFolder -> if (i.drive == null) {
                     if (c.move) moved(i, Ops.move(i.file, File(to.path), tick).path) else Ops.copy(i.file, File(to.path), tick)
                 } else {
-                    // A converted copy isn't the same document, and folders may hold some, so those originals stay on Drive.
-                    if (c.move && (i.isDir || i.drive.mime.startsWith("application/vnd.google-apps"))) throw OpFailed("Drive folders and Google documents can only be copied to the phone")
-                    drive.download(i, File(to.path), tick)
-                    if (c.move) drive.trash(i.drive.id)
+                    if (c.move) whole(i, "to the phone")
+                    drive(i).download(i, File(to.path), tick)
+                    if (c.move) drive(i).trash(i.drive.id)
                 }
                 is Place.InDrive -> if (i.drive == null) {
-                    drive.upload(i.file, to.id, { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.extension.lowercase()) }, tick)
+                    accounts.api(to.account).upload(i.file, to.id, ::mime, tick)
                     if (c.move) { bin.put(i.file); moved(i, null) }
-                } else if (c.move) drive.move(i.drive, to.id) else drive.copy(i, to.id)
+                } else if (i.drive.account == to.account) {
+                    if (c.move) drive(i).move(i.drive, to.id) else drive(i).copy(i, to.id)
+                } else {
+                    // Google won't hand a file from one account to another, so it comes through the phone.
+                    if (c.move) whole(i, "to another account")
+                    val dir = File(cache, "${System.nanoTime()}").apply { mkdirs() }
+                    try { accounts.api(to.account).upload(drive(i).download(i, dir, tick), to.id, ::mime, tick) } finally { dir.deleteRecursively() }
+                    if (c.move) drive(i).trash(i.drive.id)
+                }
                 else -> throw OpFailed("Files can't go here")
             }
         }
     }
+
+    private fun mime(f: File) = MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase())
+
+    /** A converted copy isn't the same document, and folders may hold some, so those originals stay where they are. */
+    private fun whole(i: Item, where: String) { if (i.isDir || i.drive!!.mime.startsWith("application/vnd.google-apps")) throw OpFailed("Drive folders and Google documents can only be copied $where") }
 
     /** Small, quick changes, away from the main thread, that say so if they fail. */
     private fun quick(block: suspend () -> Unit) = viewModelScope.launch {
@@ -324,12 +340,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun rename(name: String) {
         val i = take().singleOrNull() ?: return
-        quick { if (i.drive != null) drive.rename(i.drive.id, name.trim()) else moved(i, Ops.rename(i.file, name.trim()).path) }
+        quick { if (i.drive != null) drive(i).rename(i.drive.id, name.trim()) else moved(i, Ops.rename(i.file, name.trim()).path) }
     }
 
     fun newFolder(name: String) {
         val p = stack.value.lastOrNull()?.place
-        quick { if (p is Place.InDrive) drive.newFolder(p.id, name.trim()) else if (p is Place.InFolder) Ops.newFolder(File(p.path), name.trim()) }
+        quick { if (p is Place.InDrive) accounts.api(p.account).newFolder(p.id, name.trim()) else if (p is Place.InFolder) Ops.newFolder(File(p.path), name.trim()) }
     }
 
     fun zip() {
@@ -378,38 +394,52 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // Google Drive
 
-    val driveId: String? get() = auth.keys?.id
+    val driveId: String? get() = accounts.keys?.id
 
-    fun openDrive() = open(if (home.value.drive.on) Place.InDrive("root", "Google Drive") else Place.DriveSetup)
+    /** Opens an account, or the page to sign in when there is none or its sign-in has run out. */
+    fun openDrive(a: DriveAccount?) = open(if (a?.on == true) Place.InDrive(a.id, "root", home.value.drive.title(a)) else Place.DriveSetup)
     fun openGuide() { _events.trySend(Event.Web("https://github.com/manor7777/Larder/blob/main/docs/google-drive.md")) }
 
-    fun saveKeys(k: DriveKeys) = quickDrive { auth.save(k); home.update { it.copy(drive = DriveState(ready = true)) } }
-    fun forgetKeys() = quickDrive { auth.disconnect(); auth.forget(); home.update { it.copy(drive = DriveState()) } }
-    fun disconnect() = quickDrive { auth.disconnect(); cache.deleteRecursively(); home.update { it.copy(drive = DriveState(ready = true)) } }
+    fun saveKeys(k: DriveKeys) = quickDrive { accounts.save(k) }
+    fun forgetKeys() = quickDrive { accounts.forget(); cache.deleteRecursively() }
+    fun disconnect(a: DriveAccount) = quickDrive { accounts.remove(a.id); cache.deleteRecursively() }
 
-    private fun quickDrive(block: () -> Unit) { viewModelScope.launch { try { withContext(Dispatchers.IO) { block() } } catch (e: Exception) { say(Ops.explain(e)) } } }
+    private fun quickDrive(block: () -> Unit) {
+        viewModelScope.launch {
+            try { withContext(Dispatchers.IO) { block() } } catch (e: Exception) { say(Ops.explain(e)) }
+            showAccounts()
+        }
+    }
+
+    /** Lists the accounts as they're saved, keeping what's known about how full each is. */
+    private suspend fun showAccounts() {
+        val (ready, now) = withContext(Dispatchers.IO) { (accounts.keys != null) to accounts.list() } // unlocking the keys takes a moment
+        home.update { h -> h.copy(drive = DriveState(ready, now.map { a -> h.drive.accounts.find { it.id == a.id }?.let { a.copy(space = it.space, problem = it.problem) } ?: a })) }
+    }
 
     /** Runs as a job, so Android keeps Larder awake to hear Google's answer while the browser is in front. */
     fun signIn() {
         if (jobs.state.value?.finished == false) return say("Let the current job finish first")
         val google = Item("google", "Google Drive", 0, 0)
         jobs.start("Waiting for Google", "Connected to Google Drive", listOf(google), counted = false) { _, _ ->
-            auth.signIn { _events.trySend(Event.Web(it)) }
+            accounts.signIn { _events.trySend(Event.Web(it)) }
             withContext(Dispatchers.Main) {
-                home.update { it.copy(drive = DriveState(ready = true, on = true)) }
+                showAccounts()
                 if (stack.value.lastOrNull()?.place == Place.DriveSetup) back()
-                checkDrive()
+                checkDrives()
             }
         }
     }
 
-    private fun checkDrive() = viewModelScope.launch {
-        try {
-            val s = withContext(Dispatchers.IO) { drive.space() }
-            home.update { it.copy(drive = DriveState(ready = true, on = true, space = s)) }
-        } catch (e: CancellationException) { throw e } catch (e: Exception) {
-            val on = withContext(Dispatchers.IO) { auth.signedIn } // a withdrawn sign-in goes back to the sign-in page
-            home.update { it.copy(drive = DriveState(ready = true, on = on, space = it.drive.space.takeIf { on }, problem = Ops.explain(e))) }
+    private fun checkDrives() = home.value.drive.accounts.filter { it.on }.forEach { a ->
+        viewModelScope.launch {
+            try {
+                val s = withContext(Dispatchers.IO) { accounts.space(a.id) }
+                home.update { it.copy(drive = it.drive.with(a.id) { d -> d.copy(email = s.email, on = true, space = s, problem = null) }) }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                val on = withContext(Dispatchers.IO) { accounts.signedIn(a.id) } // a withdrawn sign-in goes back to the sign-in page
+                home.update { it.copy(drive = it.drive.with(a.id) { d -> d.copy(on = on, space = d.space.takeIf { on }, problem = Ops.explain(e)) }) }
+            }
         }
     }
 

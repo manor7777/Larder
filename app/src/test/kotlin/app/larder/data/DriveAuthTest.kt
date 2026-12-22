@@ -25,7 +25,7 @@ class DriveAuthTest {
 
     @Before fun up() { google.start(); auth = make(); auth.save(DriveKeys("id", "secret")) }
     @After fun down() = google.shutdown()
-    private fun make() = google.url("/").let { DriveAuth(http, vault, "${it}auth", "${it}token", "${it}revoke") { now } }
+    private fun make() = google.url("/").let { DriveAuth(http, vault, "${it}auth", "${it}token", "${it}revoke", "") { now } }
     private fun reply(body: String, code: Int = 200) = google.enqueue(MockResponse().setResponseCode(code).setBody(body))
     private fun visit(url: String) = http.newCall(Request.Builder().url(url).build()).execute().use { it.code to it.body!!.string() }
     private fun fails(block: suspend () -> Unit) = runBlocking { try { block(); "" } catch (e: Exception) { Ops.explain(e) } }

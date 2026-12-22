@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -29,7 +30,9 @@ import app.larder.Slice
 import app.larder.StorageState
 import app.larder.data.Category
 import app.larder.data.Item
+import app.larder.data.DriveAccount
 import app.larder.data.DriveKeys
+import app.larder.data.DriveSpace
 import app.larder.data.Look
 import app.larder.data.Release
 import app.larder.data.Sort
@@ -117,7 +120,28 @@ class ScreensTest {
         rule.onNodeWithText("Android doesn't let any app look in this folder.").assertExists()
     }
 
-    @Test fun search() = draw("search") { ListScreen(Listing(Place.Search, files.take(2)), emptySet(), object : ListActions {}, SearchState("o"), driveOn = true) }
+    private val two = DriveState(true, listOf(
+        DriveAccount("", "someone@gmail.com", space = DriveSpace("someone@gmail.com", 9_000_000_000, 15_000_000_000)),
+        DriveAccount("2", "someone.longer@workplace.example.co.uk", space = DriveSpace("", 41_000_000_000, null)),
+    ))
+
+    @Test fun twoGoogleAccounts() {
+        val opened = mutableListOf<String?>()
+        draw("home-accounts") { HomeScreen(home.copy(recent = emptyList(), drive = two), HomeActions(drive = { opened += it?.email })) }
+        rule.onNodeWithText("someone.longer@workplace.example.co.uk").performScrollTo().performClick()
+        assertEquals(listOf<String?>("someone.longer@workplace.example.co.uk"), opened)
+    }
+
+    @Test fun disconnectingOneAccount() {
+        val off = mutableListOf<String>(); var added = 0
+        val mixed = two.with("2") { it.copy(on = false, problem = "Sign in to Google Drive again") }
+        draw("settings-accounts", "light") { Box { SettingsScreen(Look("#9FC1D6", "light", "square"), {}, false, {}, emptyList(), {}, mixed, {}, { added++ }, { off += it.id }, "0.1.2", null, false, true, {}, {}, {}, {}, {}) } }
+        rule.onNodeWithContentDescription("Disconnect someone@gmail.com").performScrollTo().performClick()
+        rule.onNodeWithText("Add another account").performScrollTo().performClick()
+        assertEquals(listOf(""), off); assertEquals(1, added)
+    }
+
+    @Test fun search() = draw("search") { ListScreen(Listing(Place.Search, files.take(2)), emptySet(), object : ListActions {}, SearchState("o", "2"), drive = two) }
 
     @Test fun storage() = draw("storage") {
         StorageScreen(StorageState(256_000_000_000, 197_000_000_000, listOf(Slice("Apps and Android", 120_000_000_000, null), Slice("Videos", 52_000_000_000, null), Slice("Images", 21_000_000_000, null), Slice("Recycle bin", 4_000_000_000, null))), {}, {})
@@ -125,7 +149,7 @@ class ScreensTest {
 
     @Test fun sevenTapsOpenTheGraph() {
         var eggs = 0
-        draw("settings") { SettingsScreen(Look("#9FC1D6", "dark", "square"), {}, false, {}, listOf("/storage/emulated/0/Pictures/Screenshots"), {}, DriveState(), {}, {}, "0.1.2", null, false, true, {}, {}, {}, { eggs++ }, {}) }
+        draw("settings") { SettingsScreen(Look("#9FC1D6", "dark", "square"), {}, false, {}, listOf("/storage/emulated/0/Pictures/Screenshots"), {}, two, {}, {}, {}, "0.1.2", null, false, true, {}, {}, {}, { eggs++ }, {}) }
         repeat(6) { rule.onNodeWithText("Larder File Manager").performScrollTo().performClick() }
         assertEquals(0, eggs)
         rule.onNodeWithText("Larder File Manager").performClick()
