@@ -28,6 +28,8 @@ A file manager for Android, with your newest files first. Built with Kotlin and 
 
 Android stops every app from looking inside `Android/data`.
 
+Larder collects nothing about you: see [Privacy](docs/privacy.md).
+
 ## Building
 Run `./gradlew assembleRelease`, or use the *Build APK* workflow. Without the signing secrets the APK is debug-signed and can't update a release build.
 
