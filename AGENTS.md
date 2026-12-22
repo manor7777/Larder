@@ -12,6 +12,7 @@ Android file manager, package `app.larder`, launcher name "Larder File Manager".
 - Updates (`data/Updates.kt`) only find the link and open it in the browser. Never download or install an update in the app: Play Protect.
 - The hidden graph (Settings > About, seven taps on the logo) is `assets/graph`. `graph.js` is generated: `graphify update . && python3 tools/graph_asset.py`.
 - Lists come from MediaStore (`data/Library.kt`), except folders, which are read directly (`data/Files.kt`). Keep both off the main thread.
+- `StartTest` opens the whole app, so a crash on launch fails the build. Keep it passing before any release.
 - `ScreensTest` draws each screen to `app/build/screens`. Look at the pictures after any visible change, in light and dark.
 - Building: `./gradlew testDebugUnitTest assembleRelease` with an Android SDK (platform 35, build-tools 35.0.0) in `ANDROID_HOME`.
 - Releases: *Build APK* workflow (`workflow_dispatch`, tick `release`). The build number is the run number. Signing uses the `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` secrets. Never commit the key.

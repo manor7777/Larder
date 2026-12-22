@@ -90,6 +90,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val clip = MutableStateFlow<Clip?>(null)
     val search = MutableStateFlow(SearchState())
     val storage = MutableStateFlow(StorageState())
+    val checking = MutableStateFlow(false) // init checks for an update, so this has to be above it
     private val _events = Channel<Event>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
     private var pending: Job? = null
@@ -414,7 +415,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // Updates
 
-    val checking = MutableStateFlow(false)
     fun checkNow() = checkForUpdate(quietly = false)
 
     private fun checkForUpdate(quietly: Boolean) {

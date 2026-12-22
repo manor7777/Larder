@@ -18,9 +18,9 @@
     "semantic_hash": ""
   },
   "app/src/main/kotlin/app/larder/AppViewModel.kt": {
-    "mtime": 1797968244.92336,
-    "seen": 1797968364.6341631,
-    "ast_hash": "d0c9cecc8ce0d00e73e1ada73f8a96d1",
+    "mtime": 1797968844.1478202,
+    "seen": 1797968984.3680532,
+    "ast_hash": "3fb18ac7d600fa1ae96ae65eb82e9500",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/app/larder/MainActivity.kt": {
@@ -114,9 +114,9 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1797968271.814596,
-    "seen": 1797968364.6342103,
-    "ast_hash": "cefefbe5f8ea8edff111aa48d5555c7a",
+    "mtime": 1797968982.8210442,
+    "seen": 1797968984.368159,
+    "ast_hash": "545c284c000e1422fa28fed16389cb0e",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
@@ -246,9 +246,9 @@
     "semantic_hash": ""
   },
   "app/src/main/assets/graph/graph.js": {
-    "mtime": 1797967651.5700626,
-    "seen": 1797968364.634159,
-    "ast_hash": "944a662c2e896ba9d8131f067f9c0e4b",
+    "mtime": 1797968364.7616718,
+    "seen": 1797968984.3680475,
+    "ast_hash": "216860112465e21d4e7c89f5d792da0f",
     "semantic_hash": ""
   },
   "docs/google-drive.md": {
@@ -285,6 +285,12 @@
     "mtime": 1797968244.930371,
     "seen": 1797968364.634197,
     "ast_hash": "f93f14004a180afdbeb124c094a7430c",
+    "semantic_hash": ""
+  },
+  "app/src/test/kotlin/app/larder/StartTest.kt": {
+    "mtime": 1797968861.3567972,
+    "seen": 1797968984.3681295,
+    "ast_hash": "160f3d46a64d23b8c058f14a6c7b3fcd",
     "semantic_hash": ""
   }
 }
