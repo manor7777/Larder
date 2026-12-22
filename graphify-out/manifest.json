@@ -1,0 +1,140 @@
+{
+  ".claude/settings.json": {
+    "mtime": 1797966429.9560483,
+    "seen": 1797966494.326733,
+    "ast_hash": "c2702380b38424e34849b2c21902b1c1",
+    "semantic_hash": ""
+  },
+  ".github/workflows/build.yml": {
+    "mtime": 1797966035.4951947,
+    "seen": 1797966494.3267417,
+    "ast_hash": "a785d33c89ffddb356299ccb66ae6b1f",
+    "semantic_hash": ""
+  },
+  "app/build.gradle.kts": {
+    "mtime": 1797966271.1551785,
+    "seen": 1797966494.3267467,
+    "ast_hash": "caabd42c51fdafe080aa2cc3ad1f55f4",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/app/larder/AppViewModel.kt": {
+    "mtime": 1797965905.5192173,
+    "seen": 1797966494.3267486,
+    "ast_hash": "4cfed5fdb522e305861412055973360f",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/app/larder/MainActivity.kt": {
+    "mtime": 1797965905.5207534,
+    "seen": 1797966494.3267508,
+    "ast_hash": "d6c55b0c9007bed1d58ede965264a905",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/app/larder/data/Files.kt": {
+    "mtime": 1797965905.5099587,
+    "seen": 1797966494.3267698,
+    "ast_hash": "c188fd6f6ff8945925285875de536535",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/app/larder/data/Library.kt": {
+    "mtime": 1797965905.515661,
+    "seen": 1797966494.3267746,
+    "ast_hash": "f01437af186eb9bc1dec0feb46d7c547",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/app/larder/platform/Open.kt": {
+    "mtime": 1797965905.5175478,
+    "seen": 1797966494.326777,
+    "ast_hash": "e1f103a0008408b27cc6c658fe9bb588",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/app/larder/ui/Kit.kt": {
+    "mtime": 1797965905.474616,
+    "seen": 1797966494.326779,
+    "ast_hash": "6d747ee406eaa0df35d168be321ba67d",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/app/larder/ui/Palette.kt": {
+    "mtime": 1797965905.4725022,
+    "seen": 1797966494.3267803,
+    "ast_hash": "b18c84a1221ec3ffa9ec938366cc0b42",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/app/larder/ui/Screens.kt": {
+    "mtime": 1797965905.522635,
+    "seen": 1797966494.326782,
+    "ast_hash": "072f33761a345afc0a4dd5e8f1a6fb3d",
+    "semantic_hash": ""
+  },
+  "app/src/main/kotlin/app/larder/ui/Theme.kt": {
+    "mtime": 1797966429.8025942,
+    "seen": 1797966494.3267846,
+    "ast_hash": "14d155824bfa9587f92c01174e3160cc",
+    "semantic_hash": ""
+  },
+  "app/src/test/kotlin/app/larder/data/FilesTest.kt": {
+    "mtime": 1797965905.5242596,
+    "seen": 1797966494.3267863,
+    "ast_hash": "33870e487c996cafd6ce136c6d704d7f",
+    "semantic_hash": ""
+  },
+  "app/src/test/kotlin/app/larder/ui/PaletteTest.kt": {
+    "mtime": 1797965905.4776242,
+    "seen": 1797966494.3268034,
+    "ast_hash": "3ea989efc3447384c6640ff231a21e4e",
+    "semantic_hash": ""
+  },
+  "app/src/test/kotlin/app/larder/ui/ScreensTest.kt": {
+    "mtime": 1797966429.8031871,
+    "seen": 1797966494.3268073,
+    "ast_hash": "f9b1a2c9fa12291cd4ac31bbaefac42b",
+    "semantic_hash": ""
+  },
+  "build.gradle.kts": {
+    "mtime": 1797965905.4593382,
+    "seen": 1797966494.3268096,
+    "ast_hash": "212e3a76801784f764bece82d6d69d9d",
+    "semantic_hash": ""
+  },
+  "gradlew": {
+    "mtime": 1797965905.4538116,
+    "seen": 1797966494.3268116,
+    "ast_hash": "794669d78aef1dd5c7d889ef618b311a",
+    "semantic_hash": ""
+  },
+  "settings.gradle.kts": {
+    "mtime": 1797965905.4577494,
+    "seen": 1797966494.3268137,
+    "ast_hash": "e9687716afaed4e20e88a3a760fb8319",
+    "semantic_hash": ""
+  },
+  ".claude/CLAUDE.md": {
+    "mtime": 1797966429.9114907,
+    "seen": 1797966494.3268156,
+    "ast_hash": "9b31786b637be3c13978bec4c2330752",
+    "semantic_hash": ""
+  },
+  "AGENTS.md": {
+    "mtime": 1797966429.9562736,
+    "seen": 1797966494.3268173,
+    "ast_hash": "3021229b1db4274633ec45806e14c0a8",
+    "semantic_hash": ""
+  },
+  "CLAUDE.md": {
+    "mtime": 1797966429.9562056,
+    "seen": 1797966494.3268187,
+    "ast_hash": "5c27369b226fcf2be8a6cfe52224e767",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1797966429.9572668,
+    "seen": 1797966494.3268204,
+    "ast_hash": "b00598b095bc5cc24307607c294402e4",
+    "semantic_hash": ""
+  },
+  "app/src/main/assets/licenses/Inter-OFL.txt": {
+    "mtime": 1797965905.4640477,
+    "seen": 1797966494.3268223,
+    "ast_hash": "082d8cc7db39783f598b7eda8c911f9d",
+    "semantic_hash": ""
+  }
+}
