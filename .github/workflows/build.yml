@@ -25,11 +25,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Guard - no install permission or installer (Google Play Protect)
+      - name: Guard - installs only through Android's own installer
         run: |
-          # Play Protect blocked every Firsthand build that declared the install permission (see AGENTS.md).
-          if grep -rnE "REQUEST_INSTALL_PACKAGES|PackageInstaller|canRequestPackageInstalls|MANAGE_UNKNOWN_APP_SOURCES" app/src; then
-            echo "::error::Larder must not declare the install permission or install packages itself: Google Play Protect blocks it. See AGENTS.md."
+          if grep -rnE "PackageInstaller|MANAGE_UNKNOWN_APP_SOURCES|INSTALL_PACKAGES" app/src | grep -v "REQUEST_INSTALL_PACKAGES"; then
+            echo "::error::Larder must hand APKs to Android's installer, never install them itself. See AGENTS.md."
             exit 1
           fi
       - name: Build number

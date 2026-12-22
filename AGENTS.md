@@ -3,7 +3,7 @@
 Android file manager, package `app.larder`, launcher name "Larder File Manager". Modelled on Samsung My Files, in the flat "Maison" look of the owner's Foyer and Firsthand apps. Develop on `main`.
 
 - **Keep `README.md` up to date** in the same commit as any feature change.
-- **Never add `REQUEST_INSTALL_PACKAGES` or code that installs APKs.** Google Play Protect blocked every build of Firsthand that had it. CI fails the build if it appears in `app/src`. Be careful with any other new permission, and list it in the README.
+- **Installing APKs:** Larder has `REQUEST_INSTALL_PACKAGES` because the owner asked for it, knowing that Google Play Protect blocked every build of Firsthand that did. It only hands an `.apk` you tap to Android's own installer. Never use `PackageInstaller`, download-and-install, or install without a tap; CI checks. If Play Protect starts blocking Larder, this is the first thing to remove. Be careful with any other new permission, and list it in the README.
 - The look: every colour comes from `ui/Palette.kt`, and shared parts from `ui/Kit.kt`. Use those, not Material's own buttons and chips, and take corners from `MaterialTheme.shapes`.
 - Accessibility: WCAG AA contrast, touch targets of at least 44 dp, labels on icon-only buttons, and layouts that survive large text.
 - File changes go through `data/Ops.kt` and `data/Bin.kt`: never overwrite, and never remove an original before its copy is complete. Add a test in `OpsTest` for any change there.

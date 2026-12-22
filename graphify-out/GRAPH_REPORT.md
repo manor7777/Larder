@@ -1,17 +1,17 @@
 # Graph Report - larder  (2026-12-22)
 
 ## Corpus Check
-- 41 files · ~31,688 words
+- 42 files · ~31,845 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 17 file(s) not represented in the graph (top: .xml 7, .otf 4, .properties 2)
 
 ## Summary
-- 847 nodes · 1850 edges · 47 communities (30 shown, 17 thin omitted)
-- Extraction: 91% EXTRACTED · 9% INFERRED · 0% AMBIGUOUS · INFERRED: 159 edges (avg confidence: 0.85)
+- 856 nodes · 1874 edges · 46 communities (32 shown, 14 thin omitted)
+- Extraction: 91% EXTRACTED · 9% INFERRED · 0% AMBIGUOUS · INFERRED: 160 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `ef03cd67`
+- Built from commit: `a0125fc7`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -27,12 +27,12 @@
 - Category
 - DriveApi
 - Kind
-- SettingsScreen
+- Item
 - Larder
 - .claude/CLAUDE.md
 - vis-network.min.js
 - ListActions
-- ListScreen.kt
+- MoreScreens.kt
 - vk
 - VmActions
 - DriveAuth.kt
@@ -43,18 +43,17 @@
 - Bb
 - Jobs
 - g
-- Item
-- draw
-- Library.kt
+- Files
+- Files.kt
+- Ask
 - Prefs.kt
-- HomeScreen
+- AppRoot.kt
 - LarderApp.kt
 - steps
 - env
 - build.yml
 - with
 - app_id
-- choosingAndDeleting
 
 ## God Nodes (most connected - your core abstractions)
 1. `Item` - 55 edges
@@ -75,27 +74,31 @@
   AGENTS.md → app/src/test/kotlin/app/larder/data/OpsTest.kt
 - `Larder` --references--> `JobService`  [INFERRED]
   AGENTS.md → app/src/main/kotlin/app/larder/JobService.kt
-- `AppRoot()` --calls--> `ListScreen()`  [INFERRED]
-  app/src/main/kotlin/app/larder/ui/AppRoot.kt → app/src/main/kotlin/app/larder/ui/ListScreen.kt
-- `AppRoot()` --calls--> `SettingsScreen()`  [INFERRED]
-  app/src/main/kotlin/app/larder/ui/AppRoot.kt → app/src/main/kotlin/app/larder/ui/MoreScreens.kt
+- `SettingsScreen()` --calls--> `Image`  [INFERRED]
+  app/src/main/kotlin/app/larder/ui/MoreScreens.kt → app/src/main/kotlin/app/larder/data/Files.kt
+- `LarderApp` --calls--> `Jobs`  [INFERRED]
+  app/src/main/kotlin/app/larder/LarderApp.kt → app/src/main/kotlin/app/larder/Jobs.kt
 
 ## Import Cycles
 - None detected.
 
-## Communities (47 total, 17 thin omitted)
+## Communities (46 total, 14 thin omitted)
 
 ### Community 0 - "Kit.kt"
-Cohesion: 0.06
-Nodes (17): Size, Bar(), items(), JobPanel(), PasteBar(), barSpace(), ChoiceChip(), Eyebrow() (+9 more)
+Cohesion: 0.08
+Nodes (16): Size, barSpace(), ChoiceChip(), Eyebrow(), hairline(), Label(), PageHeader(), panel() (+8 more)
 
 ### Community 1 - "Screens.kt"
-Cohesion: 0.12
+Cohesion: 0.11
 Nodes (10): DriveCard(), Heading(), icon(), LineRow(), Meter(), Note(), now(), RecentTile() (+2 more)
 
 ### Community 2 - "AppViewModel.kt"
 Cohesion: 0.13
 Nodes (8): Duplicates, InBin, InDrive, InFolder, Large, Recent, Search, Storage
+
+### Community 3 - "ScreensTest.kt"
+Cohesion: 0.06
+Nodes (21): HomeActions, HomeScreen(), OpenTest, access(), choosingAndDeleting(), ListActions, closedFolder(), ListActions (+13 more)
 
 ### Community 4 - "release"
 Cohesion: 0.20
@@ -106,12 +109,12 @@ Cohesion: 0.07
 Nodes (7): Palette, LarderTheme(), parseAccent(), scheme(), type(), PaletteTest, plainTextIsReadableInEveryMode()
 
 ### Community 6 - "MainActivity.kt"
-Cohesion: 0.10
-Nodes (7): MainActivity, mime(), openFile(), openWeb(), say(), shareFiles(), uri()
+Cohesion: 0.06
+Nodes (8): Volume, MainActivity, mime(), openFile(), openWeb(), say(), shareFiles(), uri()
 
 ### Community 7 - "OpFailed"
-Cohesion: 0.07
-Nodes (5): Dupes, OpFailed, Ops, Tick, OpsTest
+Cohesion: 0.06
+Nodes (6): Bin, Dupes, OpFailed, Ops, Tick, OpsTest
 
 ### Community 8 - "Category"
 Cohesion: 0.25
@@ -122,12 +125,8 @@ Cohesion: 0.07
 Nodes (5): DriveApi, RequestBody, DriveSpace, DriveRef, DriveApiTest
 
 ### Community 10 - "Kind"
-Cohesion: 0.22
-Nodes (8): Kind, Apk, Archive, Audio, Document, Folder, Other, Video
-
-### Community 11 - "SettingsScreen"
 Cohesion: 0.20
-Nodes (9): Image, Look, setLook(), Group(), Page(), Rule(), SettingsScreen(), StorageScreen() (+1 more)
+Nodes (9): Kind, Apk, Archive, Audio, Document, Folder, Image, Other (+1 more)
 
 ### Community 12 - "Larder"
 Cohesion: 0.29
@@ -136,6 +135,14 @@ Nodes (5): Connecting Google Drive, Building, Features, Larder, Permissions
 ### Community 18 - "vis-network.min.js"
 Cohesion: 0.06
 Nodes (37): ak(), Am(), Ay(), Bh(), Cy(), dk(), DP(), ey() (+29 more)
+
+### Community 19 - "ListActions"
+Cohesion: 0.11
+Nodes (4): Items(), ListActions, ListScreen(), Tick()
+
+### Community 20 - "MoreScreens.kt"
+Cohesion: 0.13
+Nodes (8): Look, setLook(), GraphScreen(), Group(), Rule(), SettingsScreen(), StorageScreen(), versionName()
 
 ### Community 22 - "vk"
 Cohesion: 0.19
@@ -162,28 +169,28 @@ Cohesion: 0.29
 Nodes (14): Bb(), Db(), Fb(), jb(), Lb(), Mb(), Ob(), Pb() (+6 more)
 
 ### Community 30 - "Jobs"
-Cohesion: 0.15
+Cohesion: 0.14
 Nodes (5): Failure, Jobs, JobState, JobsTest, failures()
 
 ### Community 31 - "g"
 Cohesion: 0.17
 Nodes (13): cd(), d(), g(), h(), jz(), lm(), Lz(), nv() (+5 more)
 
-### Community 32 - "Item"
-Cohesion: 0.07
-Nodes (18): Bin, Binned, Files, Item, Sort, SortBy, Date, Name (+10 more)
+### Community 33 - "Files.kt"
+Cohesion: 0.20
+Nodes (6): Binned, Sort, SortBy, Date, Name, Type
 
-### Community 33 - "draw"
-Cohesion: 0.19
-Nodes (11): closedFolder(), ListActions, draw(), folder(), ListActions, grid(), ListActions, search() (+3 more)
+### Community 34 - "Ask"
+Cohesion: 0.29
+Nodes (7): Ask, Delete, Details, Empty, NewFolder, Rename, Unzip
 
 ### Community 35 - "Prefs.kt"
 Cohesion: 0.27
 Nodes (4): put(), putStrings(), setFavourites(), setQuiet()
 
-### Community 36 - "HomeScreen"
-Cohesion: 0.32
-Nodes (11): AppRoot(), PageHeader(), SquareButton(), GraphScreen(), AccessScreen(), HomeActions, HomeScreen(), access() (+3 more)
+### Community 36 - "AppRoot.kt"
+Cohesion: 0.18
+Nodes (6): AppRoot(), Bar(), items(), JobPanel(), PasteBar(), LineButton()
 
 ### Community 38 - "steps"
 Cohesion: 0.22
@@ -207,23 +214,23 @@ Nodes (4): default, description, type, app_id
 
 ## Knowledge Gaps
 - **19 isolated node(s):** `Delete`, `Empty`, `NewFolder`, `Apk`, `Archive` (+14 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 294 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **17 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 292 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **14 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Item` connect `Item` to `Kit.kt`, `Screens.kt`, `ScreensTest.kt`, `MainActivity.kt`, `OpFailed`, `DriveApi`, `Kind`, `ListActions`, `ListScreen.kt`, `VmActions`, `Jobs`, `draw`?**
+- **Why does `Item` connect `Item` to `Screens.kt`, `ScreensTest.kt`, `MainActivity.kt`, `OpFailed`, `DriveApi`, `Kind`, `ListActions`, `ListScreen.kt`, `Jobs`, `Files`, `Files.kt`, `Ask`, `AppRoot.kt`?**
   _High betweenness centrality (0.140) - this node is a cross-community bridge._
 - **Are the 4 inferred relationships involving `Item` (e.g. with `.aBrokenDownloadLeavesNothing()` and `.downloadsAndConverts()`) actually correct?**
   _`Item` has 4 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `Delete`, `Empty`, `NewFolder` to the rest of the system?**
   _19 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Kit.kt` be split into smaller, more focused modules?**
-  _Cohesion score 0.05669199298655757 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.07610993657505286 - nodes in this community are weakly interconnected._
 - **Why does `jobs` connect `steps` to `build.yml`?**
-  _High betweenness centrality (0.039) - this node is a cross-community bridge._
+  _High betweenness centrality (0.038) - this node is a cross-community bridge._
 - **Should `Screens.kt` be split into smaller, more focused modules?**
-  _Cohesion score 0.11576354679802955 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.1103448275862069 - nodes in this community are weakly interconnected._
 - **Should `AppViewModel.kt` be split into smaller, more focused modules?**
   _Cohesion score 0.12857142857142856 - nodes in this community are weakly interconnected._

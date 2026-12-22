@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
-    <!-- A file manager can't work without this one. Never add the install permission: see AGENTS.md. -->
+    <!-- A file manager can't work without this one. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage"/>
+    <!-- Lets you tap an APK to install it. Android's own installer asks and does the work. Play Protect may object: see AGENTS.md. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- Google Drive only. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Long copies and deletes carry on, with a progress notification, when you leave the app. -->

@@ -5,6 +5,7 @@ A file manager for Android, with your newest files first. Built with Kotlin and 
 ## Features
 - **Recent files** along the top, newest first, with thumbnails for pictures and videos and a dot on anything that arrived since you last opened Larder. *See all* lists the last 300. Hold a file and choose *More > Hide this folder from Recent* to keep a noisy folder out.
 - **Categories:** images, videos, audio, documents, downloads and APKs.
+- **Tap an APK to install it**, straight from Recent files, through Android's own installer.
 - **Storage:** internal storage, SD cards, USB drives and Google Drive, with how full each is.
 - **Search** by name, on the phone or on Drive.
 - **Sort** by date, name, size or type, as a list or a grid. Each kind of page remembers its own choice.
@@ -20,6 +21,7 @@ A file manager for Android, with your newest files first. Built with Kotlin and 
 | Permission | Why |
 |---|---|
 | All files access | A file manager can't work without it |
+| Install unknown apps | Tapping an APK opens Android's installer. Android asks you to allow Larder the first time |
 | Internet | Google Drive only |
 | Foreground service, notifications | Long jobs continue, with progress, when you leave the app |
 

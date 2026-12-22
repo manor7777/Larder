@@ -6,9 +6,9 @@
     "semantic_hash": ""
   },
   ".github/workflows/build.yml": {
-    "mtime": 1797967540.7985377,
-    "seen": 1797967542.4370472,
-    "ast_hash": "ebb5d28d43d9e9fff10b87f833fc27b8",
+    "mtime": 1797967542.8301861,
+    "seen": 1797967651.434659,
+    "ast_hash": "1aeaffca391efa25a451b3340c2122c4",
     "semantic_hash": ""
   },
   "app/build.gradle.kts": {
@@ -42,9 +42,9 @@
     "semantic_hash": ""
   },
   "app/src/main/kotlin/app/larder/platform/Open.kt": {
-    "mtime": 1797967366.8637416,
-    "seen": 1797967444.9047716,
-    "ast_hash": "06584ebd7ca6e35b08c691c6997a2708",
+    "mtime": 1797967542.8297641,
+    "seen": 1797967651.4346879,
+    "ast_hash": "7fc393fac0d26463df77837ef72aee7c",
     "semantic_hash": ""
   },
   "app/src/main/kotlin/app/larder/ui/Kit.kt": {
@@ -114,9 +114,9 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1797967540.7990417,
-    "seen": 1797967542.4371433,
-    "ast_hash": "2996cbc4c40dd5812b5c35c570e4d577",
+    "mtime": 1797967542.8306901,
+    "seen": 1797967651.4347136,
+    "ast_hash": "0c3927d951c0b0cc11dae04e02f27e76",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
@@ -126,9 +126,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1797967540.7993255,
-    "seen": 1797967542.4371479,
-    "ast_hash": "15b9b5297e658fdbb98a00bd53de1780",
+    "mtime": 1797967542.8309984,
+    "seen": 1797967651.4347162,
+    "ast_hash": "26ccca95d60dc7a059a254ca8da2f9d8",
     "semantic_hash": ""
   },
   "app/src/main/assets/licenses/Inter-OFL.txt": {
@@ -252,15 +252,21 @@
     "semantic_hash": ""
   },
   "app/src/main/assets/graph/graph.js": {
-    "mtime": 1797967445.1068113,
-    "seen": 1797967542.4370577,
-    "ast_hash": "c1a4867387c7ede20580d688671d1065",
+    "mtime": 1797967542.6096468,
+    "seen": 1797967651.434666,
+    "ast_hash": "85ac547df8aa4e2e54b02c300b79356b",
     "semantic_hash": ""
   },
   "docs/google-drive.md": {
     "mtime": 1797967540.7994883,
     "seen": 1797967542.4371572,
     "ast_hash": "19dff7439b7628bf8edb41e3e1e41044",
+    "semantic_hash": ""
+  },
+  "app/src/test/kotlin/app/larder/platform/OpenTest.kt": {
+    "mtime": 1797967542.8422143,
+    "seen": 1797967651.434703,
+    "ast_hash": "76b85fa40685df3aa894c32e043bef47",
     "semantic_hash": ""
   }
 }
