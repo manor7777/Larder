@@ -1,5 +1,6 @@
 package app.larder.ui
 
+import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.animateColorAsState
@@ -12,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -36,6 +38,7 @@ import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -78,6 +81,22 @@ fun Modifier.tap(onClick: () -> Unit): Modifier = this.composed {
     clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
 }
 
+/** Seven quick taps, as on the wordmark in Foyer. Screen readers aren't told about it. */
+fun Modifier.sevenTaps(then: () -> Unit): Modifier = this.composed {
+    val view = LocalView.current
+    val now by rememberUpdatedState(then)
+    var taps by remember { mutableIntStateOf(0) }
+    var last by remember { mutableLongStateOf(0L) }
+    pointerInput(Unit) {
+        detectTapGestures {
+            val t = SystemClock.uptimeMillis()
+            taps = if (t - last < 1500) taps + 1 else 1
+            last = t
+            if (taps == 7) { taps = 0; view.performHapticFeedback(HapticFeedbackConstants.CONFIRM); now() }
+        }
+    }
+}
+
 /**
  * A small haptic tick whenever something is tapped. It watches the whole subtree without consuming anything: a tap that a button,
  * card, chip or switch handled has its release consumed by that control, while scrolls, swipes and taps on nothing are not, so this
@@ -97,14 +116,14 @@ fun Modifier.tapHaptics(view: View): Modifier = this.pointerInput(view) {
 
 /** The title row of every top-level page: light spaced capitals, with square buttons on the right. */
 @Composable
-fun PageHeader(title: String, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
+fun PageHeader(title: String, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, titleModifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
     Row(
         modifier.fillMaxWidth().padding(start = Gutter, end = Gutter, top = 16.dp, bottom = 8.dp).heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         leading?.invoke()
         Text(
-            title.uppercase(), Modifier.weight(1f).padding(start = if (leading == null) 0.dp else 6.dp).semantics { heading() },
+            title.uppercase(), Modifier.weight(1f).padding(start = if (leading == null) 0.dp else 6.dp).then(titleModifier).semantics { heading() },
             style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = 3.2.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         actions()

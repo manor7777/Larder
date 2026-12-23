@@ -1,9 +1,10 @@
 package app.larder.ui
 
 import android.annotation.SuppressLint
-import android.os.Build
-import android.view.HapticFeedbackConstants
+import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,7 +29,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -91,7 +91,7 @@ fun StorageScreen(s: StorageState, go: (Place) -> Unit, back: () -> Unit) = Page
 fun SettingsScreen(
     look: Look, setLook: (Look) -> Unit, hidden: Boolean, setHidden: (Boolean) -> Unit, quiet: List<String>, unquiet: (String) -> Unit,
     drive: DriveState, onDrive: (DriveAccount?) -> Unit, addDrive: () -> Unit, offDrive: (DriveAccount) -> Unit, version: String,
-    update: Release?, checking: Boolean, autoUpdate: Boolean, setAutoUpdate: (Boolean) -> Unit, onCheck: () -> Unit, onUpdate: () -> Unit, egg: () -> Unit, back: () -> Unit,
+    update: Release?, checking: Boolean, autoUpdate: Boolean, setAutoUpdate: (Boolean) -> Unit, onCheck: () -> Unit, onUpdate: () -> Unit, back: () -> Unit,
 ) = Page("Settings", back) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Heading("Accent")
@@ -159,16 +159,8 @@ fun SettingsScreen(
     }
     Heading("About")
     Group {
-        val view = LocalView.current
-        var taps by remember { mutableIntStateOf(0) }
-        var last by remember { mutableLongStateOf(0L) }
         Row(
-            Modifier.fillMaxWidth().tap {
-                val t = System.currentTimeMillis()
-                taps = if (t - last < 1500) taps + 1 else 1
-                last = t
-                if (taps == 7) { taps = 0; view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS); egg() }
-            }.padding(16.dp),
+            Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Image(painterResource(R.drawable.ic_launcher_foreground), "Larder logo", Modifier.size(64.dp).clip(MaterialTheme.shapes.medium).background(Color(0xFF0D0F11)))
@@ -216,12 +208,19 @@ fun DriveSetupScreen(savedId: String?, drive: DriveState, save: (DriveKeys) -> U
 @Composable
 fun GraphScreen(back: () -> Unit) = Column(Modifier.fillMaxSize().systemBarsPadding()) {
     PageHeader("Larder, inside", leading = { SquareButton(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onClick = back) })
+    val leave by rememberUpdatedState(back)
     val c = MaterialTheme.colorScheme
     fun hex(x: Color) = "%06x".format(x.toArgb() and 0xFFFFFF)
     val look = "accent=${hex(c.primary)}&bg=${hex(c.background)}&panel=${hex(c.surfaceContainer)}&text=${hex(c.onSurface)}&muted=${hex(c.onSurfaceVariant)}&line=${hex(c.outlineVariant)}"
     AndroidView(
         { ctx ->
             WebView(ctx).apply {
+                // Without this Android sizes the view to the page, while the page sizes itself to the view, and both end up with no height.
+                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                // If the phone's web engine crashes, leave the page rather than let it take Larder down too.
+                webViewClient = object : WebViewClient() {
+                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean { leave(); return true }
+                }
                 settings.javaScriptEnabled = true
                 settings.blockNetworkLoads = true
                 setBackgroundColor(c.background.toArgb())

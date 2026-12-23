@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -186,7 +187,7 @@ class ScreensTest {
     @Test fun disconnectingOneAccount() {
         val off = mutableListOf<String>(); var added = 0
         val mixed = two.with("2") { it.copy(on = false, problem = "Sign in to Google Drive again") }
-        draw("settings-accounts", "light") { Box { SettingsScreen(Look("#9FC1D6", "light", "square"), {}, false, {}, emptyList(), {}, mixed, {}, { added++ }, { off += it.id }, "0.1.2", null, false, true, {}, {}, {}, {}, {}) } }
+        draw("settings-accounts", "light") { Box { SettingsScreen(Look("#9FC1D6", "light", "square"), {}, false, {}, emptyList(), {}, mixed, {}, { added++ }, { off += it.id }, "0.1.2", null, false, true, {}, {}, {}, {}) } }
         rule.onNodeWithContentDescription("Disconnect someone@gmail.com").performScrollTo().performClick()
         rule.onNodeWithText("Add another account").performScrollTo().performClick()
         assertEquals(listOf(""), off); assertEquals(1, added)
@@ -198,13 +199,25 @@ class ScreensTest {
         StorageScreen(StorageState(256_000_000_000, 197_000_000_000, listOf(Slice("Apps and Android", 120_000_000_000, null), Slice("Videos", 52_000_000_000, null), Slice("Images", 21_000_000_000, null), Slice("Recycle bin", 4_000_000_000, null))), {}, {})
     }
 
-    @Test fun sevenTapsOpenTheGraph() {
-        var eggs = 0
-        draw("settings") { SettingsScreen(Look("#9FC1D6", "dark", "square"), {}, false, {}, listOf("/storage/emulated/0/Pictures/Screenshots"), {}, two, {}, {}, {}, "0.1.2", null, false, true, {}, {}, {}, { eggs++ }, {}) }
-        repeat(6) { rule.onNodeWithText("Larder File Manager").performScrollTo().performClick() }
-        assertEquals(0, eggs)
-        rule.onNodeWithText("Larder File Manager").performClick()
-        assertEquals(1, eggs)
+    @Test fun settings() {
+        draw("settings") { SettingsScreen(Look("#9FC1D6", "dark", "square"), {}, false, {}, listOf("/storage/emulated/0/Pictures/Screenshots"), {}, two, {}, {}, {}, "0.1.2", null, false, true, {}, {}, {}, {}) }
+    }
+
+    @Test fun sevenTapsOnTheTitleOpenTheGraph() {
+        val went = mutableListOf<Place>()
+        draw("home") { HomeScreen(home, HomeActions(go = { went += it })) }
+        repeat(6) { rule.onNodeWithText("LARDER").performTouchInput { click() }; rule.waitForIdle() }
+        assertEquals(emptyList<Place>(), went)
+        rule.onNodeWithText("LARDER").performTouchInput { click() }; rule.waitForIdle()
+        assertEquals(listOf<Place>(Place.Graph), went)
+    }
+
+    /** With any other size the page and the view each wait for the other, and nothing shows. */
+    @Test fun theGraphFillsItsSpace() {
+        draw("graph") { GraphScreen {} }
+        fun find(v: android.view.View): android.webkit.WebView? = v as? android.webkit.WebView ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+        val web = find(rule.activity.window.decorView)!!
+        assertEquals(android.view.ViewGroup.LayoutParams.MATCH_PARENT, web.layoutParams.height)
     }
 
     @Test fun progress() = draw("progress") {

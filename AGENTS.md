@@ -10,7 +10,7 @@ Android file manager, package `app.larder`, launcher name "Larder File Manager".
 - Anything slow or in bulk runs through `Jobs`: one file at a time, failures noted and skipped. `JobService` keeps it alive in the background.
 - Google Drive is `data/DriveApi.kt` (plain REST) and `data/DriveAuth.kt` (browser sign-in with PKCE and a loopback address), both tested against stand-in servers. Each user pastes the keys of their own Desktop app client, kept in `platform/KeyVault.kt`. `data/DriveAccounts.kt` holds any number of accounts on those one set of keys. Every Drive item carries its account, so always go through `accounts.api(account)`. **Never ship a client ID or secret, and don't bring back Play services sign-in:** the owner must not carry anyone else's quota or bill.
 - Updates (`data/Updates.kt`) only find the link and open it in the browser. Never download or install an update in the app: Play Protect.
-- The hidden graph (Settings > About, seven taps on the logo) is `assets/graph`. `graph.js` is generated: `graphify update . && python3 tools/graph_asset.py`.
+- The hidden graph (seven taps on the Larder title on Home) is `assets/graph`. `graph.js` is generated: `graphify update . && python3 tools/graph_asset.py`.
 - Lists come from MediaStore (`data/Library.kt`), except folders, which are read directly (`data/Files.kt`). Keep both off the main thread.
 - `StartTest` opens the whole app, so a crash on launch fails the build. Keep it passing before any release.
 - `ScreensTest` draws each screen to `app/build/screens`. Look at the pictures after any visible change, in light and dark.

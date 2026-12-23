@@ -54,7 +54,7 @@ fun AppRoot(vm: AppViewModel, askForAccess: () -> Unit) {
                     null -> HomeScreen(home, remember(vm) { HomeActions(vm::open, vm::openItem, vm::pickFromRecent, vm::openDrive, vm::getUpdate) })
                     Place.Storage -> StorageScreen(storage, vm::open, vm::back)
                     Place.Settings -> SettingsScreen(
-                        look, vm.prefs::setLook, hidden, vm.prefs::setShowHidden, quiet, vm::unquieten, home.drive, vm::openDrive, { vm.open(Place.DriveSetup) }, { vm.disconnect(it) }, versionName(), home.update, checking, updates, vm.prefs::setCheckUpdates, vm::checkNow, vm::getUpdate, { vm.open(Place.Graph) }, vm::back,
+                        look, vm.prefs::setLook, hidden, vm.prefs::setShowHidden, quiet, vm::unquieten, home.drive, vm::openDrive, { vm.open(Place.DriveSetup) }, { vm.disconnect(it) }, versionName(), home.update, checking, updates, vm.prefs::setCheckUpdates, vm::checkNow, vm::getUpdate, vm::back,
                     )
                     Place.Graph -> GraphScreen(vm::back)
                     Place.DriveSetup -> DriveSetupScreen(remember(home.drive) { vm.driveId }, home.drive, vm::saveKeys, vm::signIn, vm::forgetKeys, vm::openGuide, vm::back)

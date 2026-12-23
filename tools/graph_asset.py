@@ -1,4 +1,4 @@
-"""Turns graphify's graph.json into the small file behind the hidden graph in Settings > About.
+"""Turns graphify's graph.json into the small file behind the hidden graph.
 
 Run `graphify update .` first, then `python3 tools/graph_asset.py`. CI does both before each build.
 """

@@ -90,7 +90,7 @@ class HomeActions(val go: (Place) -> Unit = {}, val open: (Item) -> Unit = {}, v
 fun HomeScreen(state: HomeState, on: HomeActions) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).systemBarsPadding().padding(bottom = 24.dp)) {
-        PageHeader("Larder") {
+        PageHeader("Larder", titleModifier = Modifier.sevenTaps { on.go(Place.Graph) }) {
             SquareButton(Icons.Outlined.Search, "Search") { on.go(Place.Search) }
             SquareButton(Icons.Outlined.Settings, "Settings") { on.go(Place.Settings) }
         }
